@@ -214,11 +214,11 @@
     return sessions.race === true;
   }
 
-  // Подиум принимается до старта гонки. После старта прогноз только читается,
-  // иначе можно «предсказать» уже известный результат.
+  // Прогноз фиксируется не по часам, а по действию пользователя: пока гонка
+  // не отмечена просмотренной, прогноз можно менять даже после реального старта.
+  // Отметка гонки означает, что пользователь уже знает итоги этапа.
   function predictionLocked(race) {
-    var start = raceStart(race);
-    return start > 0 && Date.now() >= start;
+    return raceWatched(race);
   }
 
   function hasOfficialResults(race) {
@@ -680,12 +680,44 @@
     return state.userTimezone || USER_TIMEZONE;
   }
 
+  // Нативный select дублирует чип в шапке на ширинах ≤1180 px, где чип скрыт.
+  function buildTimezoneSelect() {
+    if (!el.tzSelect) return;
+    var current = getEffectiveTimezone();
+    var options = TIMEZONE_OPTIONS.slice();
+    var known = options.some(function (option) { return option.value === current; });
+    if (!known) {
+      options.unshift({
+        value: current,
+        label: getTimezoneOffsetLabel(current),
+        cities: current
+      });
+    }
+    el.tzSelect.innerHTML = options.map(function (option) {
+      return '<option value="' + esc(option.value) + '">' +
+        esc(getTimezoneOffsetLabel(option.value) + ' — ' + option.cities) +
+        '</option>';
+    }).join('');
+    el.tzSelect.value = current;
+  }
+
   function renderTimezone() {
     var tz = getEffectiveTimezone();
     var offset = getTimezoneOffsetLabel(tz);
     el.tzLabel.textContent = tz + ' · ' + offset;
     el.tzChip.title = 'Выбранный часовой пояс: ' + tz + ' (' + offset + ')';
     el.tzInline.textContent = tz;
+    if (el.tzSelect) {
+      var hasValue = false;
+      for (var index = 0; index < el.tzSelect.options.length; index += 1) {
+        if (el.tzSelect.options[index].value === tz) {
+          hasValue = true;
+          break;
+        }
+      }
+      if (!hasValue) buildTimezoneSelect();
+      el.tzSelect.value = tz;
+    }
   }
 
   function buildTimezoneOptions(filter) {
@@ -695,19 +727,20 @@
     el.tzListbox.innerHTML = TIMEZONE_OPTIONS
       .filter(function (option) {
         if (!filter) return true;
-        var searchText = (option.value + ' ' + option.label + ' ' + option.cities).toLowerCase();
+        var searchText = (option.value + ' ' + option.label + ' ' + getTimezoneOffsetLabel(option.value) + ' ' + option.cities).toLowerCase();
         return searchText.indexOf(filter) >= 0;
       })
       .map(function (option) {
         var selected = option.value === tz;
+        var offsetLabel = getTimezoneOffsetLabel(option.value);
         return '' +
           '<button class="tz-dropdown__option' + (selected ? ' is-selected' : '') + '"' +
             ' role="option"' +
             ' data-tz-value="' + esc(option.value) + '"' +
             ' aria-selected="' + selected + '"' +
             ' tabindex="' + (selected ? '0' : '-1') + '">' +
-            '<span class="tz-dropdown__option__label">' + esc(option.label) + (option.cities ? ' — ' + esc(option.cities) : '') + '</span>' +
-            '<span class="tz-dropdown__option__offset">' + esc(option.label) + '</span>' +
+            '<span class="tz-dropdown__option__label">' + esc(offsetLabel) + (option.cities ? ' — ' + esc(option.cities) : '') + '</span>' +
+            '<span class="tz-dropdown__option__offset">' + esc(offsetLabel) + '</span>' +
           '</button>';
       })
       .join('');
@@ -751,8 +784,7 @@
   }
 
   function selectTimezone(tzValue) {
-    var option = TIMEZONE_OPTIONS.find(function (o) { return o.value === tzValue; });
-    if (!option) return;
+    if (!tzValue) return;
 
     state.userTimezone = tzValue;
     STORE.savePrefs({ timeMode: state.timeMode, userTimezone: tzValue });
@@ -760,7 +792,7 @@
     renderSessions();
     renderTimeMode();
     closeTimezoneDropdown();
-    toast('Часовой пояс изменён на ' + option.label + '.', 'success', { icon: 'globe' });
+    toast('Часовой пояс изменён на ' + getTimezoneOffsetLabel(tzValue) + '.', 'success', { icon: 'globe' });
   }
 
   function applyTeam(teamId) {
@@ -1933,7 +1965,7 @@
 
     var locked = predictionLocked(currentRace());
     var actions = locked
-      ? '<p class="saved-prediction__locked">Приём прогнозов закрыт: гонка уже началась.</p>'
+      ? '<p class="saved-prediction__locked">Гонка отмечена просмотренной — прогноз зафиксирован.</p>'
       : '<div class="saved-prediction__actions">' +
           '<button class="btn btn--secondary btn--sm" type="button" data-prediction-action="edit">' + icon('edit') + 'Изменить</button>' +
           '<button class="btn btn--ghost btn--sm btn--danger-text" type="button" data-prediction-action="clear">Сбросить</button>' +
@@ -1983,7 +2015,7 @@
     if (predictionLocked(currentRace())) {
       state.predictionEditing = false;
       renderPrediction();
-      toast('Приём прогнозов закрыт: гонка уже началась.', 'info', { icon: 'shield' });
+      toast('Гонка отмечена просмотренной — прогноз зафиксирован.', 'info', { icon: 'shield' });
       return;
     }
 
@@ -2021,7 +2053,7 @@
   function editPrediction() {
     if (!currentPrediction()) return;
     if (predictionLocked(currentRace())) {
-      toast('Приём прогнозов закрыт: гонка уже началась.', 'info', { icon: 'shield' });
+      toast('Гонка отмечена просмотренной — прогноз зафиксирован.', 'info', { icon: 'shield' });
       return;
     }
     state.predictionEditing = true;
@@ -2053,6 +2085,7 @@
     el.tzPanel = $('#tzPanel');
     el.tzSearch = $('#tzSearch');
     el.tzListbox = $('#tzListbox');
+    el.tzSelect = $('#tzSelect');
     el.profileButton = $('#profileButton');
     el.themeToggle = $('#themeToggle');
     el.profileGuest = $('#profileGuest');
@@ -2138,6 +2171,7 @@
     el.p2Select = $('#p2Select');
     el.p3Select = $('#p3Select');
     el.predictionHint = $('#predictionHint');
+    el.predictionLocked = $('#predictionLocked');
     el.savedPrediction = $('#savedPrediction');
     el.savePredictionBtn = $('#savePredictionBtn');
 
@@ -2451,6 +2485,7 @@
       renderProgress();
       renderResults();
       renderStatus();
+      renderPrediction();
 
       if (checkbox.checked) {
         toast('«' + session.name + '» отмечена как просмотренная.', 'success', { icon: 'check', duration: 2600 });
@@ -2509,6 +2544,12 @@
     el.tzChip.addEventListener('click', function () {
       toggleTimezoneDropdown();
     });
+
+    if (el.tzSelect) {
+      el.tzSelect.addEventListener('change', function () {
+        selectTimezone(el.tzSelect.value);
+      });
+    }
 
     el.tzSearch.addEventListener('input', function () {
       filterTimezoneOptions(el.tzSearch.value);
@@ -2821,6 +2862,9 @@
       refreshSessionStates();
       renderResults();
       renderStatus();
+      // Блокировка предиктора наступает после отметки гонки: обновляем карточку,
+      // не сбрасывая открытую форму редактирования.
+      if (!state.predictionEditing) renderPrediction();
     }, 60000);
   }
 
