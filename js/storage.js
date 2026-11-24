@@ -16,8 +16,25 @@
     friends: 'f1_friends',
     predictions: 'f1_predictions',
     selectedRace: 'f1_selected_race',
-    prefs: 'f1_prefs'
+    prefs: 'f1_prefs',
+    outbox: 'f1_outbox'
   };
+
+  // Ключи пользовательских данных. f1_outbox и f1_auth — служебные:
+  // первый принадлежит облачной очереди, второй — Supabase SDK.
+  var DATA_KEYS = [
+    KEYS.profile,
+    KEYS.status,
+    KEYS.sessions,
+    KEYS.friends,
+    KEYS.predictions,
+    KEYS.selectedRace,
+    KEYS.prefs
+  ];
+
+  // Ключ сессии Supabase SDK. Он не является данными приложения,
+  // поэтому не входит в KEYS/DATA_KEYS и не участвует в синхронизации.
+  var AUTH_KEY = 'f1_auth';
 
   var DATA = window.F1_DATA;
   var OLD_RACE_ID = '2026-sao-paulo';
@@ -26,6 +43,8 @@
   var memory = Object.create(null);
   var available = true;
   var lastError = null;
+  var writeHook = null;
+  var syncSuspended = false;
 
   try {
     var probe = '__f1_storage_probe__';
@@ -50,15 +69,26 @@
 
   function writeRaw(key, value) {
     memory[key] = value;
-    if (!available) return false;
-    try {
-      window.localStorage.setItem(key, value);
-      return true;
-    } catch (error) {
-      available = false;
-      lastError = error;
-      return false;
+    var stored = false;
+    if (available) {
+      try {
+        window.localStorage.setItem(key, value);
+        stored = true;
+      } catch (error) {
+        available = false;
+        lastError = error;
+      }
     }
+    // Хук нужен облачному слою: он ставит изменённый ключ в очередь.
+    // Запись самого outbox и применение серверного снимка хук не трогают.
+    if (!syncSuspended && writeHook && key !== KEYS.outbox) {
+      try {
+        writeHook(key, value);
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    return stored;
   }
 
   function removeRaw(key) {
@@ -479,6 +509,88 @@
       });
       writeRaw(KEYS.prefs, JSON.stringify(next));
       return next;
+    },
+
+    /* --------------------------------------------------------- cloud */
+
+    AUTH_KEY: AUTH_KEY,
+    getDataKeys: function () { return DATA_KEYS.slice(); },
+
+    // Облачный слой ставит хук, чтобы каждая запись попала в outbox.
+    // Пока хук не установлен, storage.js работает ровно как раньше.
+    setWriteHook: function (hook) {
+      writeHook = typeof hook === 'function' ? hook : null;
+    },
+    setSyncSuspended: function (value) {
+      syncSuspended = Boolean(value);
+    },
+    isSyncSuspended: function () { return syncSuspended; },
+
+    getSnapshot: function () {
+      var snapshot = {};
+      DATA_KEYS.forEach(function (key) {
+        snapshot[key] = readJSON(key, null);
+      });
+      return snapshot;
+    },
+
+    // Применяет серверный снимок целиком: отсутствующий ключ удаляется.
+    // Запись идёт с выключенным хуком, иначе pull сразу пометил бы всё dirty.
+    applyCloudSnapshot: function (snapshot) {
+      if (!snapshot || typeof snapshot !== 'object') return null;
+      var previous = syncSuspended;
+      syncSuspended = true;
+      try {
+        DATA_KEYS.forEach(function (key) {
+          if (!Object.prototype.hasOwnProperty.call(snapshot, key)) return;
+          var value = snapshot[key];
+          if (value === null || value === undefined) removeRaw(key);
+          else writeRaw(key, JSON.stringify(value));
+        });
+        return this.init();
+      } finally {
+        syncSuspended = previous;
+      }
+    },
+
+    loadOutbox: function () {
+      var raw = readJSON(KEYS.outbox, null);
+      if (!raw || typeof raw !== 'object') return {};
+      var result = {};
+      Object.keys(raw).forEach(function (key) {
+        if (DATA_KEYS.indexOf(key) < 0) return;
+        result[key] = typeof raw[key] === 'number' ? raw[key] : Date.now();
+      });
+      return result;
+    },
+
+    saveOutbox: function (map) {
+      var clean = {};
+      Object.keys(map || {}).forEach(function (key) {
+        if (DATA_KEYS.indexOf(key) < 0) return;
+        clean[key] = typeof map[key] === 'number' ? map[key] : Date.now();
+      });
+      if (Object.keys(clean).length === 0) removeRaw(KEYS.outbox);
+      else writeRaw(KEYS.outbox, JSON.stringify(clean));
+      return clean;
+    },
+
+    markDirty: function (key) {
+      if (DATA_KEYS.indexOf(key) < 0) return;
+      var outbox = this.loadOutbox();
+      outbox[key] = Date.now();
+      this.saveOutbox(outbox);
+    },
+
+    clearDirty: function (key) {
+      var outbox = this.loadOutbox();
+      if (!Object.prototype.hasOwnProperty.call(outbox, key)) return;
+      delete outbox[key];
+      this.saveOutbox(outbox);
+    },
+
+    clearOutbox: function () {
+      this.saveOutbox({});
     }
   };
 })();

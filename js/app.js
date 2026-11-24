@@ -7,6 +7,7 @@
 
   var DATA = window.F1_DATA;
   var STORE = window.F1Store;
+  var CLOUD = window.F1Cloud || null;
 
   var TEAM_BY_ID = {};
   var DRIVER_BY_ID = {};
@@ -129,10 +130,14 @@
     unlockPrompted: false,
     trackFocus: null,
     tzDropdownOpen: false,
-    raceDropdownOpen: false
+    raceDropdownOpen: false,
+    cloud: null,
+    cloudEmail: '',
+    cloudPendingEmail: ''
   };
 
   var modalCloseTimer = null;
+  var onboardingScheduled = false;
 
   var el = {};
 
@@ -877,6 +882,174 @@
     if (el.logoutBtn) el.logoutBtn.hidden = !signedIn;
 
     applyTeam(team.id);
+    renderProfileEmail();
+  }
+
+  /* ----------------------------------------------------------------- cloud */
+
+  function cloudEnabled() {
+    return Boolean(CLOUD && CLOUD.getStatus().enabled);
+  }
+
+  function cloudStatus() {
+    if (CLOUD && typeof CLOUD.getStatus === 'function') return CLOUD.getStatus();
+    return {
+      enabled: false,
+      ready: true,
+      signedIn: false,
+      online: true,
+      syncing: false,
+      email: '',
+      pendingEmail: '',
+      error: null
+    };
+  }
+
+  function renderCloudStatus() {
+    if (!el.cloudPill) return;
+    var status = cloudStatus();
+    state.cloud = status;
+    state.cloudEmail = status.email || '';
+    state.cloudPendingEmail = status.pendingEmail || '';
+
+    var view = {
+      state: 'local',
+      label: 'Локально',
+      title: 'Облако не настроено: данные хранятся только в этом браузере.'
+    };
+
+    if (status.enabled) {
+      if (!status.ready) {
+        view = { state: 'loading', label: 'Облако…', title: 'Подключаем облако Supabase.' };
+      } else if (!status.signedIn) {
+        view = { state: 'ready', label: 'Локально', title: 'Войдите, чтобы синхронизировать данные с облаком.' };
+      } else if (status.syncing) {
+        view = { state: 'syncing', label: 'Синхронизация…', title: 'Сохраняем изменения в Supabase.' };
+      } else if (!status.online) {
+        view = { state: 'offline', label: 'Офлайн', title: 'Нет сети: изменения ждут отправки в облако.' };
+      } else if (status.error) {
+        view = { state: 'error', label: 'Ошибка облака', title: 'Не удалось синхронизировать: ' + status.error };
+      } else {
+        view = { state: 'synced', label: 'Облако', title: 'Профиль и прогнозы синхронизированы с Supabase.' };
+      }
+    }
+
+    el.cloudPill.dataset.state = view.state;
+    el.cloudLabel.textContent = view.label;
+    el.cloudPill.title = view.title;
+
+    if (el.welcomeEmailBtn) el.welcomeEmailBtn.hidden = !status.enabled;
+    renderProfileEmail();
+  }
+
+  function renderProfileEmail() {
+    var block = el.profileEmailBlock;
+    if (!block) return;
+
+    var status = cloudStatus();
+    var visible = status.enabled && isSignedIn();
+    block.hidden = !visible;
+    if (!visible) {
+      if (el.profileEmailError) el.profileEmailError.hidden = true;
+      return;
+    }
+
+    var form = el.emailAttachForm;
+    var input = el.profileEmailInput;
+    var tag = el.profileEmailState;
+    var hint = el.profileEmailHint;
+
+    if (status.email) {
+      tag.textContent = 'привязан';
+      tag.className = 'tag tag--success';
+      hint.textContent = 'E-mail для восстановления: ' + status.email + '. Вход по ссылке доступен на другом устройстве.';
+      if (form) form.hidden = true;
+      if (input) input.value = '';
+    } else if (status.pendingEmail) {
+      tag.textContent = 'подтверждение';
+      tag.className = 'tag';
+      hint.textContent = 'Письмо отправлено на ' + status.pendingEmail + '. Подтвердите адрес по ссылке из письма.';
+      if (form) form.hidden = true;
+      if (input) input.value = '';
+    } else {
+      tag.textContent = 'не привязан';
+      tag.className = 'tag';
+      hint.textContent = 'Привяжите e-mail, чтобы не потерять облачный профиль и входить с другого устройства.';
+      if (form) form.hidden = false;
+    }
+  }
+
+  function normalizeEmail(value) {
+    var email = String(value || '').trim().toLowerCase();
+    if (!email || email.length > 254) return '';
+    return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? email : '';
+  }
+
+  function setBusy(button, busy) {
+    if (!button) return;
+    button.disabled = Boolean(busy);
+    if (busy) button.setAttribute('aria-busy', 'true');
+    else button.removeAttribute('aria-busy');
+  }
+
+  function refreshFromStore() {
+    state.profile = STORE.loadProfile();
+    state.status = STORE.loadStatus();
+    state.sessions = STORE.loadSessions();
+    state.friends = STORE.loadFriends();
+    state.predictions = STORE.loadPredictions();
+    var prefs = STORE.loadPrefs();
+    state.timeMode = prefs.timeMode;
+    state.userTimezone = prefs.userTimezone;
+    state.theme = prefs.theme;
+    var selectedRace = STORE.loadSelectedRace();
+    if (selectedRace) state.raceId = selectedRace;
+    ensureRaceSessions(state.raceId);
+    state.predictionEditing = false;
+  }
+
+  function renderFromStore() {
+    applyTeam(state.profile.team);
+    renderTheme();
+    renderProfile();
+    syncAuthStepWithProfile();
+    renderStatic();
+    renderTimezone();
+    renderStatus();
+    renderSessions();
+    renderProgress();
+    renderResults();
+    fillPredictionSelects(null);
+    renderPrediction();
+    renderFriends();
+    renderCloudStatus();
+  }
+
+  function handleCloudChange(status, reason) {
+    state.cloud = status;
+    state.cloudEmail = status.email || '';
+    state.cloudPendingEmail = status.pendingEmail || '';
+
+    if (reason === 'pulled' || reason === 'auth') {
+      refreshFromStore();
+      renderFromStore();
+
+      if (reason === 'auth' && !el.profileModal.hidden && state.authStep === 'email') {
+        state.selectedTeam = state.profile.team;
+        goToAuthStep('profile');
+        toast('Вход по e-mail подтверждён. Данные подтянуты из облака.', 'success', { icon: 'user' });
+      }
+      return;
+    }
+
+    if (reason === 'signed-out') {
+      if (isSignedIn()) state.profile = STORE.logoutProfile();
+      refreshFromStore();
+      renderFromStore();
+      return;
+    }
+
+    renderCloudStatus();
   }
 
   function renderSessions() {
@@ -1470,6 +1643,13 @@
         desc: 'Введите четыре цифры из сообщения @F1PaddockBot. В демо-режиме код всегда 1234.'
       };
     }
+    if (step === 'email') {
+      return {
+        eyebrow: 'Восстановление доступа',
+        title: 'Вход по e-mail',
+        desc: 'Отправим ссылку, если адрес уже привязан к облачному профилю. После перехода данные подтянутся из Supabase.'
+      };
+    }
     return {
       eyebrow: firstRunProfile ? 'Шаг 3 из 3' : 'Профиль болельщика',
       title: firstRunProfile ? 'Имя и команда' : 'Изменить профиль',
@@ -1488,6 +1668,7 @@
     el.authWelcomeStep.hidden = step !== 'welcome';
     el.telegramStep.hidden = step !== 'telegram';
     el.codeStep.hidden = step !== 'code';
+    el.emailStep.hidden = step !== 'email';
     el.profileStep.hidden = step !== 'profile';
 
     el.profileModalEyebrow.textContent = copy.eyebrow;
@@ -1497,7 +1678,7 @@
     // Степпер — только для первичного входа. Авторизованный редактор
     // профиля остаётся обычным окном настроек без «1 — 2 — 3»; после
     // подтверждения кода шаг 3 ещё относится к входу.
-    el.authStepper.hidden = step === 'welcome' ||
+    el.authStepper.hidden = step === 'welcome' || step === 'email' ||
       (state.modalMode === 'edit' && signedIn && !state.authConfirmedCode);
     var order = ['telegram', 'code', 'profile'];
     var activeIndex = order.indexOf(step);
@@ -1517,6 +1698,11 @@
       el.profileNameInput.value = state.profile.name === 'Гонщик' ? '' : state.profile.name;
       renderTeamGrid();
       applyTeam(state.selectedTeam);
+      renderProfileEmail();
+    }
+
+    if (step === 'email' && el.emailSentHint) {
+      el.emailSentHint.hidden = true;
     }
 
     window.requestAnimationFrame(function () {
@@ -1525,6 +1711,7 @@
       var target = step === 'welcome' ? el.welcomeTelegramBtn
         : step === 'telegram' ? el.telegramInput
         : step === 'code' ? el.codeInput
+        : step === 'email' ? el.emailInput
         : el.profileNameInput;
       if (target) {
         target.focus();
@@ -1633,7 +1820,7 @@
     modalCloseTimer = window.setTimeout(finalizeProfileClose, 240);
   }
 
-  function handleTelegramSubmit(event) {
+  async function handleTelegramSubmit(event) {
     event.preventDefault();
     var handle = normalizeTelegram(el.telegramInput.value);
     clearFieldError(el.telegramInput, el.telegramError);
@@ -1651,6 +1838,24 @@
       return;
     }
 
+    // Ник — ключ облачного профиля, поэтому занятость проверяет сервер.
+    // Без настроенного Supabase проверка мгновенно возвращает localOnly.
+    setBusy(el.telegramSubmitBtn, true);
+    var check = CLOUD ? await CLOUD.checkHandle(handle) : { ok: true, localOnly: true };
+    setBusy(el.telegramSubmitBtn, false);
+
+    if (!check.ok) {
+      if (check.code === 'handle_taken') {
+        setFieldError(el.telegramInput, el.telegramError, 'Этот ник уже занят в облаке. Войдите по e-mail или укажите другой.');
+      } else {
+        setFieldError(el.telegramInput, el.telegramError, 'Не удалось проверить ник в облаке. Попробуйте ещё раз.');
+      }
+      return;
+    }
+    if (check.warning === 'network') {
+      toast('Облако недоступно: продолжаем локально. Данные синхронизируются позже.', 'warn', { icon: 'warning' });
+    }
+
     state.pendingTelegram = handle;
     state.codeRequestedAt = new Date().toISOString();
     el.telegramInput.value = handle;
@@ -1660,7 +1865,7 @@
     toast('Код отправлен в Telegram (демо: 1234).', 'info', { icon: 'telegram' });
   }
 
-  function handleCodeSubmit(event) {
+  async function handleCodeSubmit(event) {
     event.preventDefault();
     var code = el.codeInput.value.replace(/\D/g, '').slice(0, 4);
     clearFieldError(el.codeInput, el.codeError);
@@ -1680,14 +1885,36 @@
       return;
     }
 
+    var handle = state.pendingTelegram;
+    setBusy(el.codeSubmitBtn, true);
+    var result = CLOUD ? await CLOUD.signInDemo(handle) : { ok: true, localOnly: true };
+    setBusy(el.codeSubmitBtn, false);
+
+    if (!result.ok) {
+      el.codeInput.value = '';
+      if (result.code === 'handle_taken') {
+        setFieldError(el.codeInput, el.codeError, 'Этот ник уже занят в облаке. Войдите по e-mail или укажите другой ник.');
+      } else {
+        setFieldError(el.codeInput, el.codeError, 'Не удалось войти в облако. Проверьте соединение и попробуйте снова.');
+      }
+      el.codeInput.select();
+      return;
+    }
+    if (result.warning === 'network') {
+      toast('Облако недоступно: вход сохранён локально. Синхронизация повторится позже.', 'warn', { icon: 'warning' });
+    }
+
     // Сессия фиксируется сразу после верного кода: имя и команда —
     // следующий, необязательный шаг редактора профиля.
-    state.profile = STORE.saveTelegramAuth(state.pendingTelegram);
+    // Для облачного входа серверный снимок уже применён, поэтому
+    // saveTelegramAuth сохраняет полученные имя и команду.
+    state.profile = STORE.saveTelegramAuth(handle);
     state.authConfirmedCode = true;
     state.pendingTelegram = '';
     state.codeRequestedAt = null;
     state.selectedTeam = state.profile.team;
     renderProfile();
+    renderCloudStatus();
     goToAuthStep('profile');
     toast('Код подтверждён. Вы вошли как ' + state.profile.telegram + '.', 'success', { icon: 'telegram' });
   }

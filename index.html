@@ -143,6 +143,11 @@
           <span id="sourceLabel">Синхронизация…</span>
         </div>
 
+        <span class="cloud-pill" id="cloudPill" data-state="local" title="Облако не настроено: данные хранятся только в этом браузере">
+          <span class="cloud-pill__dot" aria-hidden="true"></span>
+          <span class="cloud-pill__label" id="cloudLabel">Локально</span>
+        </span>
+
         <div class="tz-dropdown" id="tzDropdown" title="Часовой пояс">
           <button class="tz-chip" id="tzChip" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="tzListbox">
             <svg class="icon" aria-hidden="true"><use href="#i-globe"></use></svg>
@@ -704,6 +709,10 @@
             Войти через Telegram
           </button>
         </div>
+        <p class="auth-alt">
+          Уже привязывали e-mail?
+          <button class="auth-link" type="button" id="welcomeEmailBtn">Войти по ссылке</button>
+        </p>
       </section>
 
       <section class="auth-step" id="telegramStep" hidden>
@@ -742,6 +751,25 @@
         </form>
       </section>
 
+      <section class="auth-step" id="emailStep" hidden>
+        <form id="emailForm" novalidate>
+          <label class="field">
+            <span class="field-label">E-mail для восстановления</span>
+            <input class="input" type="email" id="emailInput" name="email" placeholder="you@example.com" autocomplete="email" inputmode="email" required aria-describedby="emailHint emailError" aria-invalid="false">
+            <span class="field__hint" id="emailHint">Ссылка придёт, только если этот адрес уже привязан к профилю. Новый аккаунт не создаётся.</span>
+            <span class="field__error" id="emailError" role="alert" hidden></span>
+          </label>
+          <p class="auth-hint" id="emailSentHint" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg>
+            <span>Письмо отправлено. Откройте ссылку из письма — вход произойдёт автоматически.</span>
+          </p>
+          <div class="modal__actions">
+            <button class="btn btn--ghost" type="button" id="emailBackBtn">Назад</button>
+            <button class="btn btn--accent" type="submit" id="emailSubmitBtn">Отправить ссылку</button>
+          </div>
+        </form>
+      </section>
+
       <section class="auth-step" id="profileStep" hidden>
         <div class="auth-account" id="profileAccount">
           <span class="avatar avatar--profile" id="accountAvatar" aria-hidden="true">Г</span>
@@ -756,6 +784,19 @@
             </span>
           </div>
           <button class="btn btn--sm btn--ghost btn--danger-text auth-account__logout" type="button" id="logoutBtn">Выйти</button>
+        </div>
+
+        <div class="profile-email" id="profileEmailBlock" hidden>
+          <div class="profile-email__head">
+            <span class="field-label">Восстановление доступа</span>
+            <span class="tag" id="profileEmailState">не привязан</span>
+          </div>
+          <p class="field__hint" id="profileEmailHint">Привяжите e-mail, чтобы не потерять облачный профиль и входить с другого устройства.</p>
+          <form class="profile-email__form" id="emailAttachForm" novalidate hidden>
+            <input class="input" type="email" id="profileEmailInput" name="profileEmail" placeholder="you@example.com" autocomplete="email" inputmode="email" aria-label="E-mail для восстановления">
+            <button class="btn btn--sm btn--secondary" type="submit" id="emailAttachBtn">Привязать</button>
+          </form>
+          <span class="field__error" id="profileEmailError" role="alert" hidden></span>
         </div>
 
         <form id="profileForm" novalidate>
@@ -782,7 +823,7 @@
 
       <p class="modal__note">
         <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
-        Демо-вход: код проверяется в браузере, реальная отправка через Telegram Bot API не выполняется. Имя, команда и @username хранятся только в localStorage. Это прототипный слой под будущий сервер.
+        Демо-вход: код проверяется в браузере, реальная отправка через Telegram Bot API не выполняется. Если Supabase настроен, профиль и прогнозы синхронизируются с облаком; иначе остаются только в localStorage. E-mail нужен для восстановления доступа.
       </p>
     </div>
   </div>
@@ -802,6 +843,9 @@
   <script src="js/data.js"></script>
   <script src="js/tracks.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/vendor/supabase-js.js"></script>
+  <script src="js/cloud.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
