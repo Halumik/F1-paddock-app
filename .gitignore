@@ -2,7 +2,33 @@
 .qa/
 .tracks-build/
 
+# Зависимости и результаты сборки
+node_modules/
+dist/
+build/
+out/
+coverage/
+.cache/
+
+# Локальное окружение и секреты
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc
+.netrc
+secrets.json
+
+# Логи
+*.log
+
 # Системный и локальный мусор
 .DS_Store
 Thumbs.db
-.env
+desktop.ini
+.vscode/
+.idea/
+*.swp
