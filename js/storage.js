@@ -188,7 +188,7 @@
     // Telegram-поля необязательны: старые записи без них остаются гостевыми.
     profile.telegram = normalizeTelegramHandle(raw.telegram);
     if (profile.telegram) {
-      profile.authMethod = raw.authMethod === 'telegram-mock' ? raw.authMethod : 'telegram-mock';
+      profile.authMethod = raw.authMethod === 'email' ? 'email' : 'telegram-mock';
       if (typeof raw.signedInAt === 'string' && !Number.isNaN(Date.parse(raw.signedInAt))) {
         profile.signedInAt = raw.signedInAt;
       }
@@ -434,6 +434,14 @@
       return this.saveProfile({
         telegram: handle,
         authMethod: 'telegram-mock',
+        signedInAt: nowISO(),
+        onboarded: true
+      });
+    },
+    saveEmailAuth: function (handle) {
+      return this.saveProfile({
+        telegram: handle,
+        authMethod: 'email',
         signedInAt: nowISO(),
         onboarded: true
       });

@@ -95,7 +95,6 @@
 
   // Mock-авторизация: код проверяется на клиенте, реального Bot API нет.
   // Значение не хранится в localStorage и не логируется.
-  var MOCK_TELEGRAM_CODE = '1234';
   var TELEGRAM_BOT_HANDLE = '@F1PaddockBot';
   var TELEGRAM_HANDLE_RE = /^@[A-Za-z][A-Za-z0-9_]{4,31}$/;
 
@@ -124,6 +123,8 @@
     pendingTelegram: '',
     codeRequestedAt: null,
     authConfirmedCode: false,
+    authEmail: '',
+    needsProfile: false,
     selectedTeam: 'ferrari',
     lastFocus: null,
     newFriendId: null,
@@ -132,8 +133,7 @@
     tzDropdownOpen: false,
     raceDropdownOpen: false,
     cloud: null,
-    cloudEmail: '',
-    cloudPendingEmail: ''
+    cloudEmail: ''
   };
 
   var modalCloseTimer = null;
@@ -873,16 +873,14 @@
     el.profileTg.textContent = signedIn ? profile.telegram : '';
     el.profileButton.setAttribute('aria-label', signedIn
       ? 'Профиль: ' + profile.name + ', ' + team.name + ', ' + profile.telegram
-      : 'Войти через Telegram');
-    el.profileActionLabel.textContent = signedIn ? 'Изменить профиль:' : 'Войти через Telegram';
+      : 'Войти по e-mail');
+    el.profileActionLabel.textContent = signedIn ? 'Изменить профиль:' : 'Войти по e-mail';
 
     if (el.accountAvatar) el.accountAvatar.textContent = initials(profile.name);
     if (el.accountName) el.accountName.textContent = profile.name;
-    if (el.accountTg) el.accountTg.textContent = signedIn ? profile.telegram : '';
-    if (el.logoutBtn) el.logoutBtn.hidden = !signedIn;
+    if (el.logoutBtn) el.logoutBtn.hidden = !signedIn && !state.needsProfile;
 
     applyTeam(team.id);
-    renderProfileEmail();
   }
 
   /* ----------------------------------------------------------------- cloud */
@@ -897,10 +895,11 @@
       enabled: false,
       ready: true,
       signedIn: false,
+      hasSession: false,
+      needsProfile: false,
       online: true,
       syncing: false,
       email: '',
-      pendingEmail: '',
       error: null
     };
   }
@@ -910,7 +909,6 @@
     var status = cloudStatus();
     state.cloud = status;
     state.cloudEmail = status.email || '';
-    state.cloudPendingEmail = status.pendingEmail || '';
 
     var view = {
       state: 'local',
@@ -921,8 +919,10 @@
     if (status.enabled) {
       if (!status.ready) {
         view = { state: 'loading', label: 'Облако…', title: 'Подключаем облако Supabase.' };
+      } else if (status.needsProfile) {
+        view = { state: 'ready', label: 'Профиль', title: 'E-mail подтверждён. Завершите профиль, чтобы включить синхронизацию.' };
       } else if (!status.signedIn) {
-        view = { state: 'ready', label: 'Локально', title: 'Войдите, чтобы синхронизировать данные с облаком.' };
+        view = { state: 'ready', label: 'Локально', title: 'Войдите по e-mail, чтобы синхронизировать данные с облаком.' };
       } else if (status.syncing) {
         view = { state: 'syncing', label: 'Синхронизация…', title: 'Сохраняем изменения в Supabase.' };
       } else if (!status.online) {
@@ -939,44 +939,6 @@
     el.cloudPill.title = view.title;
 
     if (el.welcomeEmailBtn) el.welcomeEmailBtn.hidden = !status.enabled;
-    renderProfileEmail();
-  }
-
-  function renderProfileEmail() {
-    var block = el.profileEmailBlock;
-    if (!block) return;
-
-    var status = cloudStatus();
-    var visible = status.enabled && isSignedIn();
-    block.hidden = !visible;
-    if (!visible) {
-      if (el.profileEmailError) el.profileEmailError.hidden = true;
-      return;
-    }
-
-    var form = el.emailAttachForm;
-    var input = el.profileEmailInput;
-    var tag = el.profileEmailState;
-    var hint = el.profileEmailHint;
-
-    if (status.email) {
-      tag.textContent = 'привязан';
-      tag.className = 'tag tag--success';
-      hint.textContent = 'E-mail для восстановления: ' + status.email + '. Вход по ссылке доступен на другом устройстве.';
-      if (form) form.hidden = true;
-      if (input) input.value = '';
-    } else if (status.pendingEmail) {
-      tag.textContent = 'подтверждение';
-      tag.className = 'tag';
-      hint.textContent = 'Письмо отправлено на ' + status.pendingEmail + '. Подтвердите адрес по ссылке из письма.';
-      if (form) form.hidden = true;
-      if (input) input.value = '';
-    } else {
-      tag.textContent = 'не привязан';
-      tag.className = 'tag';
-      hint.textContent = 'Привяжите e-mail, чтобы не потерять облачный профиль и входить с другого устройства.';
-      if (form) form.hidden = false;
-    }
   }
 
   function normalizeEmail(value) {
@@ -1028,21 +990,45 @@
   function handleCloudChange(status, reason) {
     state.cloud = status;
     state.cloudEmail = status.email || '';
-    state.cloudPendingEmail = status.pendingEmail || '';
 
     if (reason === 'pulled' || reason === 'auth') {
+      if (reason === 'auth') {
+        state.needsProfile = false;
+        state.authConfirmedCode = false;
+        state.authEmail = status.email || state.authEmail || '';
+      }
       refreshFromStore();
       renderFromStore();
 
-      if (reason === 'auth' && !el.profileModal.hidden && state.authStep === 'email') {
+      // Magic link приходит без открытой модалки. OTP-сценарий
+      // завершает handleCodeSubmit, поэтому здесь его не трогаем.
+      if (reason === 'auth' && el.profileModal.hidden) {
+        toast('Вы вошли: ' + (status.email || state.profile.telegram) + '.', 'success', { icon: 'user' });
+      }
+      return;
+    }
+
+    if (reason === 'needs-profile') {
+      state.needsProfile = true;
+      state.authConfirmedCode = true;
+      state.authEmail = status.email || state.authEmail || '';
+      refreshFromStore();
+      renderFromStore();
+
+      // Magic link без записи в profiles: сразу открываем шаг профиля.
+      if (el.profileModal.hidden) {
+        openProfileModal('onboarding');
         state.selectedTeam = state.profile.team;
         goToAuthStep('profile');
-        toast('Вход по e-mail подтверждён. Данные подтянуты из облака.', 'success', { icon: 'user' });
+        toast('E-mail подтверждён. Заполните профиль, чтобы включить синхронизацию.', 'info', { icon: 'user' });
       }
       return;
     }
 
     if (reason === 'signed-out') {
+      state.needsProfile = false;
+      state.authEmail = '';
+      state.authConfirmedCode = false;
       if (isSignedIn()) state.profile = STORE.logoutProfile();
       refreshFromStore();
       renderFromStore();
@@ -1577,23 +1563,20 @@
     state.pendingTelegram = '';
     state.codeRequestedAt = null;
     state.authConfirmedCode = false;
+    state.authEmail = '';
 
-    el.telegramInput.value = '';
-    el.telegramError.hidden = true;
-    el.telegramError.textContent = '';
-    el.telegramInput.classList.remove('is-invalid');
-    el.telegramInput.setAttribute('aria-invalid', 'false');
+    [el.emailInput, el.codeInput, el.profileHandleInput, el.profileNameInput].forEach(function (input) {
+      if (!input) return;
+      input.value = '';
+      input.classList.remove('is-invalid');
+      input.setAttribute('aria-invalid', 'false');
+    });
 
-    el.codeInput.value = '';
-    el.codeError.hidden = true;
-    el.codeError.textContent = '';
-    el.codeInput.classList.remove('is-invalid');
-    el.codeInput.setAttribute('aria-invalid', 'false');
-
-    el.profileNameError.hidden = true;
-    el.profileNameError.textContent = '';
-    el.profileNameInput.classList.remove('is-invalid');
-    el.profileNameInput.setAttribute('aria-invalid', 'false');
+    [el.emailError, el.codeError, el.profileHandleError, el.profileNameError].forEach(function (node) {
+      if (!node) return;
+      node.hidden = true;
+      node.textContent = '';
+    });
   }
 
   function setFieldError(input, errorNode, message) {
@@ -1620,42 +1603,35 @@
   }
 
   function authStepCopy(step) {
-    var firstRunProfile = state.authConfirmedCode;
+    var firstRunProfile = state.needsProfile;
 
     if (step === 'welcome') {
       return {
         eyebrow: 'Вход в паддок',
         title: 'Вход в паддок',
-        desc: 'Войдите через Telegram, чтобы паддок знал, кто вы. Или продолжите как гость — прогнозы, друзья и тема останутся в браузере.'
+        desc: 'Войдите по e-mail, чтобы профиль, прогнозы, друзья и настройки хранились в облаке. Или продолжите как гость — данные останутся в браузере.'
       };
     }
-    if (step === 'telegram') {
+    if (step === 'email') {
       return {
         eyebrow: 'Шаг 1 из 3',
-        title: 'Ваш Telegram',
-        desc: 'Введите ник, на который придёт демо-код. Реального сообщения не будет: это прототип без Bot API.'
+        title: 'Ваш e-mail',
+        desc: 'Пришлём шестизначный код и ссылку для входа. Пароль не нужен, новый аккаунт создаётся автоматически.'
       };
     }
     if (step === 'code') {
       return {
         eyebrow: 'Шаг 2 из 3',
-        title: 'Код подтверждения',
-        desc: 'Введите четыре цифры из сообщения @F1PaddockBot. В демо-режиме код всегда 1234.'
-      };
-    }
-    if (step === 'email') {
-      return {
-        eyebrow: 'Восстановление доступа',
-        title: 'Вход по e-mail',
-        desc: 'Отправим ссылку, если адрес уже привязан к облачному профилю. После перехода данные подтянутся из Supabase.'
+        title: 'Код из письма',
+        desc: 'Введите шесть цифр из письма или откройте ссылку в этом браузере — вход произойдёт автоматически.'
       };
     }
     return {
       eyebrow: firstRunProfile ? 'Шаг 3 из 3' : 'Профиль болельщика',
-      title: firstRunProfile ? 'Имя и команда' : 'Изменить профиль',
+      title: firstRunProfile ? 'Профиль в паддоке' : 'Изменить профиль',
       desc: firstRunProfile
-        ? 'Код подтверждён. Осталось выбрать имя и любимую команду — акцент интерфейса обновится сразу.'
-        : 'Смените никнейм или любимую команду — акцент интерфейса обновится сразу.'
+        ? 'E-mail подтверждён. Укажите @ник в Telegram, имя и любимую команду — после этого включится синхронизация.'
+        : 'Смените @ник, никнейм или любимую команду — изменения уйдут в облако.'
     };
   }
 
@@ -1666,7 +1642,6 @@
 
     el.profileModal.dataset.step = step;
     el.authWelcomeStep.hidden = step !== 'welcome';
-    el.telegramStep.hidden = step !== 'telegram';
     el.codeStep.hidden = step !== 'code';
     el.emailStep.hidden = step !== 'email';
     el.profileStep.hidden = step !== 'profile';
@@ -1675,12 +1650,11 @@
     el.profileModalTitle.textContent = copy.title;
     el.profileModalDesc.textContent = copy.desc;
 
-    // Степпер — только для первичного входа. Авторизованный редактор
-    // профиля остаётся обычным окном настроек без «1 — 2 — 3»; после
-    // подтверждения кода шаг 3 ещё относится к входу.
-    el.authStepper.hidden = step === 'welcome' || step === 'email' ||
-      (state.modalMode === 'edit' && signedIn && !state.authConfirmedCode);
-    var order = ['telegram', 'code', 'profile'];
+    // Степпер — только для входа. Редактор уже авторизованного профиля
+    // остаётся обычным окном настроек без «1 — 2 — 3».
+    el.authStepper.hidden = step === 'welcome' ||
+      (state.modalMode === 'edit' && signedIn && !state.needsProfile);
+    var order = ['email', 'code', 'profile'];
     var activeIndex = order.indexOf(step);
     $all('[data-step]', el.authStepper).forEach(function (item, index) {
       item.classList.toggle('is-active', index === activeIndex);
@@ -1689,29 +1663,28 @@
 
     el.accountAvatar.textContent = initials(state.profile.name);
     el.accountName.textContent = state.profile.name;
-    el.accountTg.textContent = signedIn ? state.profile.telegram : '';
-    el.logoutBtn.hidden = !signedIn;
-    el.skipProfileBtn.textContent = state.authConfirmedCode ? 'Пропустить' : 'Отмена';
-    el.saveProfileBtn.textContent = state.authConfirmedCode ? 'Сохранить профиль' : 'Сохранить';
+    if (el.accountEmail) el.accountEmail.textContent = state.authEmail || state.cloudEmail || '—';
+    if (el.codeEmail) el.codeEmail.textContent = state.authEmail || state.cloudEmail || 'вашу почту';
+    el.logoutBtn.hidden = !signedIn && !state.needsProfile;
+    el.skipProfileBtn.hidden = Boolean(state.needsProfile);
+    el.skipProfileBtn.textContent = state.needsProfile ? 'Пропустить' : 'Отмена';
+    el.saveProfileBtn.textContent = state.needsProfile ? 'Создать профиль' : 'Сохранить';
 
     if (step === 'profile') {
+      if (el.profileHandleField) el.profileHandleField.hidden = !state.needsProfile;
+      if (el.profileHandleInput) el.profileHandleInput.value = state.needsProfile ? (state.pendingTelegram || '') : '';
       el.profileNameInput.value = state.profile.name === 'Гонщик' ? '' : state.profile.name;
       renderTeamGrid();
       applyTeam(state.selectedTeam);
-      renderProfileEmail();
-    }
-
-    if (step === 'email' && el.emailSentHint) {
-      el.emailSentHint.hidden = true;
     }
 
     window.requestAnimationFrame(function () {
       var dialog = $('.modal__dialog', el.profileModal);
       if (dialog) dialog.focus();
-      var target = step === 'welcome' ? el.welcomeTelegramBtn
-        : step === 'telegram' ? el.telegramInput
-        : step === 'code' ? el.codeInput
+      var target = step === 'welcome' ? el.welcomeEmailBtn
         : step === 'email' ? el.emailInput
+        : step === 'code' ? el.codeInput
+        : state.needsProfile && el.profileHandleInput ? el.profileHandleInput
         : el.profileNameInput;
       if (target) {
         target.focus();
@@ -1738,9 +1711,14 @@
       : el.profileButton;
 
     resetAuthForms();
-    state.authStep = mode === 'onboarding'
-      ? 'welcome'
-      : (isSignedIn() ? 'profile' : 'telegram');
+    if (state.needsProfile) {
+      state.authConfirmedCode = true;
+      state.authStep = 'profile';
+    } else {
+      state.authStep = mode === 'onboarding'
+        ? 'welcome'
+        : (isSignedIn() ? 'profile' : 'welcome');
+    }
 
     el.profileModal.hidden = false;
     el.profileModal.classList.remove('is-closing');
@@ -1820,111 +1798,91 @@
     modalCloseTimer = window.setTimeout(finalizeProfileClose, 240);
   }
 
-  async function handleTelegramSubmit(event) {
+  async function handleEmailSubmit(event) {
     event.preventDefault();
-    var handle = normalizeTelegram(el.telegramInput.value);
-    clearFieldError(el.telegramInput, el.telegramError);
+    var address = normalizeEmail(el.emailInput.value);
+    clearFieldError(el.emailInput, el.emailError);
 
-    if (!handle) {
-      setFieldError(el.telegramInput, el.telegramError, 'Укажите Telegram-ник: латиница, цифры или подчёркивание.');
+    if (!address) {
+      setFieldError(el.emailInput, el.emailError, 'Введите корректный e-mail, например you@example.com.');
       return;
     }
-    if (handle.toLowerCase() === TELEGRAM_BOT_HANDLE.toLowerCase()) {
-      setFieldError(el.telegramInput, el.telegramError, 'Это ник демо-бота. Укажите свой Telegram-ник.');
-      return;
-    }
-    if (!TELEGRAM_HANDLE_RE.test(handle)) {
-      setFieldError(el.telegramInput, el.telegramError, 'Ник в Telegram: от 5 до 32 символов, начинается с буквы, дальше латиница, цифры или _.');
+    if (!cloudEnabled()) {
+      setFieldError(el.emailInput, el.emailError, 'Вход по e-mail недоступен: Supabase не настроен. Можно продолжить как гость.');
       return;
     }
 
-    // Ник — ключ облачного профиля, поэтому занятость проверяет сервер.
-    // Без настроенного Supabase проверка мгновенно возвращает localOnly.
-    setBusy(el.telegramSubmitBtn, true);
-    var check = CLOUD ? await CLOUD.checkHandle(handle) : { ok: true, localOnly: true };
-    setBusy(el.telegramSubmitBtn, false);
+    setBusy(el.emailSubmitBtn, true);
+    var result = await CLOUD.sendEmailCode(address);
+    setBusy(el.emailSubmitBtn, false);
 
-    if (!check.ok) {
-      if (check.code === 'handle_taken') {
-        setFieldError(el.telegramInput, el.telegramError, 'Этот ник уже занят в облаке. Войдите по e-mail или укажите другой.');
-      } else {
-        setFieldError(el.telegramInput, el.telegramError, 'Не удалось проверить ник в облаке. Попробуйте ещё раз.');
-      }
+    if (!result.ok) {
+      setFieldError(el.emailInput, el.emailError, result.message || 'Не удалось отправить письмо. Попробуйте ещё раз.');
       return;
     }
-    if (check.warning === 'network') {
-      toast('Облако недоступно: продолжаем локально. Данные синхронизируются позже.', 'warn', { icon: 'warning' });
-    }
 
-    state.pendingTelegram = handle;
+    state.authEmail = address;
     state.codeRequestedAt = new Date().toISOString();
-    el.telegramInput.value = handle;
     el.codeInput.value = '';
     clearFieldError(el.codeInput, el.codeError);
+    if (el.codeEmail) el.codeEmail.textContent = address;
     goToAuthStep('code');
-    toast('Код отправлен в Telegram (демо: 1234).', 'info', { icon: 'telegram' });
+    toast('Код и ссылка для входа отправлены на ' + address + '.', 'info', { icon: 'user' });
   }
 
   async function handleCodeSubmit(event) {
     event.preventDefault();
-    var code = el.codeInput.value.replace(/\D/g, '').slice(0, 4);
+    var code = el.codeInput.value.replace(/\D/g, '').slice(0, 6);
     clearFieldError(el.codeInput, el.codeError);
 
-    if (code.length !== 4) {
-      setFieldError(el.codeInput, el.codeError, 'Введите ровно четыре цифры.');
+    if (code.length !== 6) {
+      setFieldError(el.codeInput, el.codeError, 'Введите ровно шесть цифр из письма.');
       return;
     }
-    if (code !== MOCK_TELEGRAM_CODE) {
-      el.codeInput.value = '';
-      setFieldError(el.codeInput, el.codeError, 'Неверный код. В демо-режиме код от ' + TELEGRAM_BOT_HANDLE + ' — ' + MOCK_TELEGRAM_CODE + '.');
-      el.codeInput.select();
-      return;
-    }
-    if (!state.pendingTelegram || !isValidTelegramHandle(state.pendingTelegram)) {
-      goToAuthStep('telegram');
+    if (!state.authEmail) {
+      goToAuthStep('email');
       return;
     }
 
-    var handle = state.pendingTelegram;
     setBusy(el.codeSubmitBtn, true);
-    var result = CLOUD ? await CLOUD.signInDemo(handle) : { ok: true, localOnly: true };
+    var result = await CLOUD.verifyEmailCode(state.authEmail, code);
     setBusy(el.codeSubmitBtn, false);
 
     if (!result.ok) {
       el.codeInput.value = '';
-      if (result.code === 'handle_taken') {
-        setFieldError(el.codeInput, el.codeError, 'Этот ник уже занят в облаке. Войдите по e-mail или укажите другой ник.');
-      } else {
-        setFieldError(el.codeInput, el.codeError, 'Не удалось войти в облако. Проверьте соединение и попробуйте снова.');
-      }
+      var message = result.code === 'invalid_code'
+        ? 'Неверный или истёкший код. Запросите новое письмо и попробуйте снова.'
+        : (result.message || 'Не удалось подтвердить код. Проверьте соединение и попробуйте снова.');
+      setFieldError(el.codeInput, el.codeError, message);
       el.codeInput.select();
       return;
     }
-    if (result.warning === 'network') {
-      toast('Облако недоступно: вход сохранён локально. Синхронизация повторится позже.', 'warn', { icon: 'warning' });
+
+    if (result.needsProfile) {
+      state.needsProfile = true;
+      state.authConfirmedCode = true;
+      state.selectedTeam = state.profile.team;
+      refreshFromStore();
+      renderFromStore();
+      goToAuthStep('profile');
+      toast('E-mail подтверждён. Заполните профиль, чтобы включить синхронизацию.', 'success', { icon: 'check' });
+      return;
     }
 
-    // Сессия фиксируется сразу после верного кода: имя и команда —
-    // следующий, необязательный шаг редактора профиля.
-    // Для облачного входа серверный снимок уже применён, поэтому
-    // saveTelegramAuth сохраняет полученные имя и команду.
-    state.profile = STORE.saveTelegramAuth(handle);
-    state.authConfirmedCode = true;
-    state.pendingTelegram = '';
-    state.codeRequestedAt = null;
-    state.selectedTeam = state.profile.team;
-    renderProfile();
-    renderCloudStatus();
-    goToAuthStep('profile');
-    toast('Код подтверждён. Вы вошли как ' + state.profile.telegram + '.', 'success', { icon: 'telegram' });
+    state.needsProfile = false;
+    state.authConfirmedCode = false;
+    refreshFromStore();
+    renderFromStore();
+    closeProfileModal(false);
+    toast('Вы вошли: ' + (result.email || state.authEmail) + '.', 'success', { icon: 'user' });
   }
 
-  function handleChangeNick() {
-    el.telegramInput.value = state.pendingTelegram || '';
-    clearFieldError(el.telegramInput, el.telegramError);
+  function handleChangeEmail() {
+    el.emailInput.value = state.authEmail || '';
+    clearFieldError(el.emailInput, el.emailError);
     clearFieldError(el.codeInput, el.codeError);
-    goToAuthStep('telegram');
-    toast('Измените ник и запросите код повторно (демо: 1234).', 'info', { icon: 'telegram' });
+    goToAuthStep('email');
+    toast('Введите e-mail и запросите новый код.', 'info', { icon: 'user' });
   }
 
   function handleGuestChoice() {
@@ -1932,21 +1890,73 @@
     toast('Вы продолжили как гость. Прогнозы, друзья и настройки останутся в браузере.', 'info', { icon: 'user' });
   }
 
-  function handleLogout() {
-    if (!isSignedIn()) return;
-    state.profile = STORE.logoutProfile();
-    renderProfile();
+  function clearLocalAccount() {
+    var prefs = STORE.loadPrefs();
+    var snapshot = {};
+    // Приватные данные аккаунта не остаются гостю в этом браузере:
+    // они уже сохранены в облаке и вернутся при следующем входе.
+    snapshot[STORE.KEYS.profile] = {
+      name: 'Гонщик',
+      team: 'ferrari',
+      onboarded: true,
+      telegram: null,
+      authMethod: null,
+      signedInAt: null
+    };
+    snapshot[STORE.KEYS.status] = null;
+    snapshot[STORE.KEYS.sessions] = null;
+    snapshot[STORE.KEYS.predictions] = null;
+    snapshot[STORE.KEYS.friends] = null;
+    snapshot[STORE.KEYS.selectedRace] = state.raceId || null;
+    snapshot[STORE.KEYS.prefs] = {
+      timeMode: prefs.timeMode,
+      userTimezone: prefs.userTimezone,
+      theme: prefs.theme
+    };
+    STORE.applyCloudSnapshot(snapshot);
+    refreshFromStore();
+  }
+
+  async function handleLogout() {
+    if (!isSignedIn() && !state.needsProfile && !cloudStatus().hasSession) return;
+
+    var wasCloud = cloudEnabled();
+    setBusy(el.logoutBtn, true);
+    var result = CLOUD ? await CLOUD.signOut() : { ok: true, localOnly: true };
+    setBusy(el.logoutBtn, false);
+
+    if (result && result.warning) {
+      toast('Локальная сессия очищена, но облако ответило ошибкой: ' + result.warning, 'warn', { icon: 'warning' });
+    }
+
+    if (wasCloud) {
+      clearLocalAccount();
+    } else {
+      state.profile = STORE.logoutProfile();
+      refreshFromStore();
+    }
+    renderFromStore();
+
+    state.needsProfile = false;
+    state.authEmail = '';
+    state.authConfirmedCode = false;
     closeProfileModal(false);
-    toast('Вы вышли из аккаунта. Прогнозы, друзья и настройки сохранены.', 'info', { icon: 'user' });
+    toast(
+      wasCloud
+        ? 'Вы вышли из аккаунта. Данные сохранены в облаке и вернутся при следующем входе.'
+        : 'Вы вышли из аккаунта. Прогнозы, друзья и настройки сохранены в браузере.',
+      'info',
+      { icon: 'user' }
+    );
   }
 
   function syncAuthStepWithProfile() {
     if (el.profileModal.hidden || state.modalClosing) return;
-    if (!isSignedIn() && state.authStep === 'profile') {
-      goToAuthStep('telegram');
+    if (!isSignedIn() && !state.needsProfile && state.authStep === 'profile') {
+      goToAuthStep('welcome');
       return;
     }
-    if (isSignedIn() && state.modalMode === 'edit' && state.authStep === 'telegram') {
+    if ((isSignedIn() || state.needsProfile) && state.modalMode === 'edit' && state.authStep === 'welcome') {
       goToAuthStep('profile');
     }
   }
@@ -2417,26 +2427,31 @@
     el.authStepper = $('#authStepper');
     el.authWelcomeStep = $('#authWelcomeStep');
     el.welcomeGuestBtn = $('#welcomeGuestBtn');
-    el.welcomeTelegramBtn = $('#welcomeTelegramBtn');
-    el.telegramStep = $('#telegramStep');
-    el.telegramForm = $('#telegramForm');
-    el.telegramInput = $('#telegramInput');
-    el.telegramError = $('#telegramError');
-    el.telegramSubmitBtn = $('#telegramSubmitBtn');
-    el.telegramGuestBtn = $('#telegramGuestBtn');
+    el.welcomeEmailBtn = $('#welcomeEmailBtn');
+    el.emailStep = $('#emailStep');
+    el.emailForm = $('#emailForm');
+    el.emailInput = $('#emailInput');
+    el.emailError = $('#emailError');
+    el.emailSubmitBtn = $('#emailSubmitBtn');
+    el.emailGuestBtn = $('#emailGuestBtn');
     el.codeStep = $('#codeStep');
     el.codeForm = $('#codeForm');
     el.codeInput = $('#codeInput');
     el.codeError = $('#codeError');
-    el.changeNickBtn = $('#changeNickBtn');
+    el.codeEmail = $('#codeEmail');
+    el.codeSubmitBtn = $('#codeSubmitBtn');
+    el.changeEmailBtn = $('#changeEmailBtn');
     el.profileStep = $('#profileStep');
     el.profileAccount = $('#profileAccount');
     el.accountAvatar = $('#accountAvatar');
     el.accountName = $('#accountName');
     el.accountTeam = $('#accountTeam');
     el.accountTeamName = $('#accountTeamName');
-    el.accountTg = $('#accountTg');
+    el.accountEmail = $('#accountEmail');
     el.logoutBtn = $('#logoutBtn');
+    el.profileHandleField = $('#profileHandleField');
+    el.profileHandleInput = $('#profileHandleInput');
+    el.profileHandleError = $('#profileHandleError');
     el.profileNameInput = $('#profileNameInput');
     el.profileNameError = $('#profileNameError');
     el.teamGrid = $('#teamGrid');
@@ -2495,23 +2510,23 @@
       });
     }
 
-    el.welcomeTelegramBtn.addEventListener('click', function () {
-      goToAuthStep('telegram');
+    el.welcomeEmailBtn.addEventListener('click', function () {
+      goToAuthStep('email');
     });
 
     el.welcomeGuestBtn.addEventListener('click', handleGuestChoice);
-    el.telegramGuestBtn.addEventListener('click', handleGuestChoice);
-    el.telegramForm.addEventListener('submit', handleTelegramSubmit);
+    el.emailGuestBtn.addEventListener('click', handleGuestChoice);
+    el.emailForm.addEventListener('submit', handleEmailSubmit);
     el.codeForm.addEventListener('submit', handleCodeSubmit);
-    el.changeNickBtn.addEventListener('click', handleChangeNick);
+    el.changeEmailBtn.addEventListener('click', handleChangeEmail);
     el.logoutBtn.addEventListener('click', handleLogout);
 
-    el.telegramInput.addEventListener('input', function () {
-      clearFieldError(el.telegramInput, el.telegramError);
+    el.emailInput.addEventListener('input', function () {
+      clearFieldError(el.emailInput, el.emailError);
     });
 
     el.codeInput.addEventListener('input', function () {
-      var digits = el.codeInput.value.replace(/\D/g, '').slice(0, 4);
+      var digits = el.codeInput.value.replace(/\D/g, '').slice(0, 6);
       if (el.codeInput.value !== digits) el.codeInput.value = digits;
       clearFieldError(el.codeInput, el.codeError);
     });
@@ -2531,15 +2546,76 @@
     });
 
     el.profileForm = $('#profileForm');
-    el.profileForm.addEventListener('submit', function (event) {
+    el.profileForm.addEventListener('submit', async function (event) {
       event.preventDefault();
       var name = el.profileNameInput.value.replace(/\s+/g, ' ').trim().slice(0, 24);
       var signedIn = isSignedIn();
+      var creating = Boolean(state.needsProfile);
 
       clearFieldError(el.profileNameInput, el.profileNameError);
+      clearFieldError(el.profileHandleInput, el.profileHandleError);
 
       if (name.length < 2) {
         setFieldError(el.profileNameInput, el.profileNameError, 'Никнейм должен содержать минимум 2 символа.');
+        return;
+      }
+
+      if (creating) {
+        var handle = normalizeTelegram(el.profileHandleInput.value);
+        if (!handle) {
+          setFieldError(el.profileHandleInput, el.profileHandleError, 'Укажите Telegram-ник: латиница, цифры или подчёркивание.');
+          return;
+        }
+        if (handle.toLowerCase() === TELEGRAM_BOT_HANDLE.toLowerCase()) {
+          setFieldError(el.profileHandleInput, el.profileHandleError, 'Это ник демо-бота. Укажите свой Telegram-ник.');
+          return;
+        }
+        if (!TELEGRAM_HANDLE_RE.test(handle)) {
+          setFieldError(el.profileHandleInput, el.profileHandleError, 'Ник в Telegram: от 5 до 32 символов, начинается с буквы, дальше латиница, цифры или _.');
+          return;
+        }
+        if (!cloudEnabled()) {
+          setFieldError(el.profileHandleInput, el.profileHandleError, 'Создание облачного профиля недоступно: Supabase не настроен.');
+          return;
+        }
+
+        setBusy(el.saveProfileBtn, true);
+        var check = await CLOUD.checkHandle(handle);
+        if (!check.ok) {
+          setBusy(el.saveProfileBtn, false);
+          setFieldError(
+            el.profileHandleInput,
+            el.profileHandleError,
+            check.code === 'handle_taken'
+              ? 'Этот ник уже занят в облаке. Попробуйте другой.'
+              : (check.message || 'Не удалось проверить ник в облаке. Попробуйте ещё раз.')
+          );
+          return;
+        }
+
+        var result = await CLOUD.bootstrapProfile({
+          handle: handle,
+          name: name,
+          team: state.selectedTeam
+        });
+        setBusy(el.saveProfileBtn, false);
+
+        if (!result.ok) {
+          if (result.code === 'handle_taken') {
+            setFieldError(el.profileHandleInput, el.profileHandleError, 'Этот ник уже занят в облаке. Попробуйте другой.');
+          } else {
+            setFieldError(el.profileNameInput, el.profileNameError, result.message || 'Не удалось создать профиль. Попробуйте ещё раз.');
+          }
+          return;
+        }
+
+        state.needsProfile = false;
+        state.authConfirmedCode = false;
+        state.pendingTelegram = '';
+        refreshFromStore();
+        renderFromStore();
+        closeProfileModal(false);
+        toast('Профиль создан. В паддоке: ' + state.profile.name + ' · ' + state.profile.telegram + '.', 'success', { icon: 'user' });
         return;
       }
 
@@ -2550,6 +2626,7 @@
       });
       state.authConfirmedCode = false;
       renderProfile();
+      renderCloudStatus();
       closeProfileModal(false);
       toast(signedIn
         ? 'Профиль сохранён. В паддоке: ' + state.profile.name + ' · ' + state.profile.telegram + '.'
@@ -2559,6 +2636,12 @@
     el.profileNameInput.addEventListener('input', function () {
       clearFieldError(el.profileNameInput, el.profileNameError);
     });
+
+    if (el.profileHandleInput) {
+      el.profileHandleInput.addEventListener('input', function () {
+        clearFieldError(el.profileHandleInput, el.profileHandleError);
+      });
+    }
 
     el.statusControl.addEventListener('click', function (event) {
       var button = event.target.closest('[data-mode]');
@@ -2940,35 +3023,12 @@
     });
 
     window.addEventListener('storage', function (event) {
+      if (event.key === STORE.AUTH_KEY || event.key === STORE.KEYS.outbox) return;
       if (event.key && Object.keys(STORE.KEYS).every(function (key) { return STORE.KEYS[key] !== event.key; })) {
         return;
       }
-      state.profile = STORE.loadProfile();
-      state.status = STORE.loadStatus();
-      state.sessions = STORE.loadSessions();
-      state.friends = STORE.loadFriends();
-      state.predictions = STORE.loadPredictions();
-      var prefs = STORE.loadPrefs();
-      state.timeMode = prefs.timeMode;
-      state.userTimezone = prefs.userTimezone;
-      state.theme = prefs.theme;
-      var selectedRace = STORE.loadSelectedRace();
-      if (selectedRace) state.raceId = selectedRace;
-      ensureRaceSessions(state.raceId);
-      state.predictionEditing = false;
-      applyTeam(state.profile.team);
-      renderTheme();
-      renderProfile();
-      syncAuthStepWithProfile();
-      renderStatic();
-      renderTimezone();
-      renderStatus();
-      renderSessions();
-      renderProgress();
-      renderResults();
-      fillPredictionSelects(null);
-      renderPrediction();
-      renderFriends();
+      refreshFromStore();
+      renderFromStore();
       toast('Состояние обновлено в другой вкладке.', 'info', { icon: 'refresh', duration: 3000 });
     });
   }
@@ -3071,18 +3131,36 @@
     fillPredictionSelects(null);
     renderPrediction();
     renderFriends();
+    renderCloudStatus();
     bindEvents();
     initSystemThemeListener();
     updateSourceUI();
 
     syncApi(false);
 
-    if (!state.profile.onboarded) {
+    if (CLOUD && typeof CLOUD.onChange === 'function') {
+      CLOUD.onChange(handleCloudChange);
+    }
+
+    function maybeOpenOnboarding() {
+      if (state.profile.onboarded || state.needsProfile) return;
       window.setTimeout(function () {
         if (el.profileModal.hidden && !state.modalClosing && state.modalMode === null) {
           openProfileModal('onboarding');
         }
       }, 550);
+    }
+
+    if (CLOUD && typeof CLOUD.init === 'function') {
+      CLOUD.init().then(function () {
+        renderCloudStatus();
+        maybeOpenOnboarding();
+      }, function () {
+        renderCloudStatus();
+        maybeOpenOnboarding();
+      });
+    } else {
+      maybeOpenOnboarding();
     }
 
     window.setInterval(function () {

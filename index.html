@@ -170,11 +170,11 @@
           <svg class="icon theme-toggle__moon" aria-hidden="true"><use href="#i-moon"></use></svg>
         </button>
 
-        <button class="profile-chip" id="profileButton" type="button" aria-haspopup="dialog" data-state="guest" aria-label="Войти через Telegram">
-          <span class="sr-only" id="profileActionLabel">Войти через Telegram</span>
+        <button class="profile-chip" id="profileButton" type="button" aria-haspopup="dialog" data-state="guest" aria-label="Войти по e-mail">
+          <span class="sr-only" id="profileActionLabel">Войти по e-mail</span>
           <span class="profile-chip__guest" id="profileGuest">
-            <svg class="icon" aria-hidden="true"><use href="#i-telegram"></use></svg>
-            <span class="profile-chip__guest-wide">Войти через Telegram</span>
+            <svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>
+            <span class="profile-chip__guest-wide">Войти по e-mail</span>
             <span class="profile-chip__guest-short">Войти</span>
           </span>
           <span class="profile-chip__account" id="profileAccountChip" hidden>
@@ -626,11 +626,11 @@
         <span class="footer-brand__mark" aria-hidden="true">F1</span>
         <div>
           <strong>F1 Paddock</strong>
-          <p>Личный компаньон уикенда. Данные не покидают ваш браузер.</p>
+          <p>Личный компаньон уикенда. Гостевые данные остаются в браузере, аккаунт синхронизируется с Supabase.</p>
         </div>
       </div>
       <div class="footer-meta">
-        <span><i class="dot dot--live" aria-hidden="true"></i> localStorage</span>
+        <span><i class="dot dot--live" aria-hidden="true"></i> localStorage + Supabase</span>
         <span><svg class="icon" aria-hidden="true"><use href="#i-globe"></use></svg> Jolpica API · fallback</span>
         <span>Сезон 2026</span>
       </div>
@@ -675,12 +675,12 @@
           <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
         </button>
       </div>
-      <p class="modal__desc" id="profileModalDesc">Войдите через Telegram, чтобы паддок знал, кто вы. Это демо-вход без пароля и сервера.</p>
+      <p class="modal__desc" id="profileModalDesc">Войдите по e-mail, чтобы профиль, прогнозы и друзья хранились в облаке. Без аккаунта паддок остаётся доступен в гостевом режиме.</p>
 
       <ol class="auth-stepper" id="authStepper" aria-hidden="true">
-        <li class="auth-stepper__item is-active" data-step="telegram">
+        <li class="auth-stepper__item is-active" data-step="email">
           <span class="auth-stepper__dot">1</span>
-          <span class="auth-stepper__label">Ник</span>
+          <span class="auth-stepper__label">E-mail</span>
         </li>
         <li class="auth-stepper__item" data-step="code">
           <span class="auth-stepper__dot">2</span>
@@ -695,40 +695,33 @@
       <section class="auth-step" id="authWelcomeStep">
         <div class="auth-welcome">
           <span class="auth-welcome__icon" aria-hidden="true">
-            <svg class="icon"><use href="#i-telegram"></use></svg>
+            <svg class="icon"><use href="#i-lock"></use></svg>
           </span>
           <div>
-            <strong>Паддок открыт и гостям</strong>
-            <p>Войдите, чтобы в шапке были ваш ник, имя и любимая команда. Или продолжите как гость — прогнозы, друзья и тема останутся на месте.</p>
+            <strong>Вход по e-mail</strong>
+            <p>Пришлём шестизначный код и ссылку для входа. После первого входа попросим @ник в Telegram, имя и любимую команду.</p>
           </div>
         </div>
         <div class="modal__actions">
           <button class="btn btn--ghost" type="button" id="welcomeGuestBtn">Продолжить как гость</button>
-          <button class="btn btn--accent" type="button" id="welcomeTelegramBtn">
-            <svg class="icon" aria-hidden="true"><use href="#i-telegram"></use></svg>
-            Войти через Telegram
+          <button class="btn btn--accent" type="button" id="welcomeEmailBtn">
+            <svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>
+            Войти по e-mail
           </button>
         </div>
-        <p class="auth-alt">
-          Уже привязывали e-mail?
-          <button class="auth-link" type="button" id="welcomeEmailBtn">Войти по ссылке</button>
-        </p>
       </section>
 
-      <section class="auth-step" id="telegramStep" hidden>
-        <form id="telegramForm" novalidate>
+      <section class="auth-step" id="emailStep" hidden>
+        <form id="emailForm" novalidate>
           <label class="field">
-            <span class="field-label">Ваш Telegram</span>
-            <input class="input" type="text" id="telegramInput" name="telegram" placeholder="@nickname" maxlength="33" autocomplete="username" required aria-describedby="telegramHint telegramError" aria-invalid="false">
-            <span class="field__hint" id="telegramHint">Демо-режим: сообщение не отправляется. Код от @F1PaddockBot.</span>
-            <span class="field__error" id="telegramError" role="alert" hidden></span>
+            <span class="field-label">E-mail</span>
+            <input class="input" type="email" id="emailInput" name="email" placeholder="you@example.com" autocomplete="email" inputmode="email" required aria-describedby="emailHint emailError" aria-invalid="false">
+            <span class="field__hint" id="emailHint">Пришлём код и ссылку для входа. Новый аккаунт создаётся автоматически.</span>
+            <span class="field__error" id="emailError" role="alert" hidden></span>
           </label>
           <div class="modal__actions">
-            <button class="btn btn--ghost" type="button" id="telegramGuestBtn">Продолжить как гость</button>
-            <button class="btn btn--telegram" type="submit" id="telegramSubmitBtn">
-              <svg class="icon" aria-hidden="true"><use href="#i-telegram"></use></svg>
-              Получить код в Telegram
-            </button>
+            <button class="btn btn--ghost" type="button" id="emailGuestBtn">Продолжить как гость</button>
+            <button class="btn btn--accent" type="submit" id="emailSubmitBtn">Получить код</button>
           </div>
         </form>
       </section>
@@ -736,36 +729,17 @@
       <section class="auth-step" id="codeStep" hidden>
         <form id="codeForm" novalidate>
           <label class="field">
-            <span class="field-label">Код подтверждения</span>
-            <input class="input auth-code-input" type="text" id="codeInput" name="code" placeholder="••••" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="one-time-code" required aria-describedby="codeHint codeError" aria-invalid="false">
+            <span class="field-label">Код из письма</span>
+            <input class="input auth-code-input" type="text" id="codeInput" name="code" placeholder="••••••" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required aria-describedby="codeHint codeError" aria-invalid="false">
           </label>
           <p class="auth-hint" id="codeHint">
             <svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg>
-            <span>Демо-режим: сообщение не отправляется. Код от <b>@F1PaddockBot</b> — <code>1234</code>.</span>
+            <span>Введите шесть цифр из письма. Ссылка в том же письме войдёт автоматически. Письмо отправлено на <b id="codeEmail">you@example.com</b>.</span>
           </p>
           <p class="field__error" id="codeError" role="alert" hidden></p>
           <div class="modal__actions">
-            <button class="btn btn--ghost" type="button" id="changeNickBtn">Изменить ник / отправить повторно</button>
+            <button class="btn btn--ghost" type="button" id="changeEmailBtn">Изменить e-mail</button>
             <button class="btn btn--accent" type="submit" id="codeSubmitBtn">Подтвердить код</button>
-          </div>
-        </form>
-      </section>
-
-      <section class="auth-step" id="emailStep" hidden>
-        <form id="emailForm" novalidate>
-          <label class="field">
-            <span class="field-label">E-mail для восстановления</span>
-            <input class="input" type="email" id="emailInput" name="email" placeholder="you@example.com" autocomplete="email" inputmode="email" required aria-describedby="emailHint emailError" aria-invalid="false">
-            <span class="field__hint" id="emailHint">Ссылка придёт, только если этот адрес уже привязан к профилю. Новый аккаунт не создаётся.</span>
-            <span class="field__error" id="emailError" role="alert" hidden></span>
-          </label>
-          <p class="auth-hint" id="emailSentHint" hidden>
-            <svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg>
-            <span>Письмо отправлено. Откройте ссылку из письма — вход произойдёт автоматически.</span>
-          </p>
-          <div class="modal__actions">
-            <button class="btn btn--ghost" type="button" id="emailBackBtn">Назад</button>
-            <button class="btn btn--accent" type="submit" id="emailSubmitBtn">Отправить ссылку</button>
           </div>
         </form>
       </section>
@@ -780,26 +754,20 @@
                 <i aria-hidden="true"></i>
                 <span id="accountTeamName">Ferrari</span>
               </span>
-              <span class="auth-account__tg" id="accountTg">@username</span>
+              <span class="auth-account__email" id="accountEmail">you@example.com</span>
             </span>
           </div>
           <button class="btn btn--sm btn--ghost btn--danger-text auth-account__logout" type="button" id="logoutBtn">Выйти</button>
         </div>
 
-        <div class="profile-email" id="profileEmailBlock" hidden>
-          <div class="profile-email__head">
-            <span class="field-label">Восстановление доступа</span>
-            <span class="tag" id="profileEmailState">не привязан</span>
-          </div>
-          <p class="field__hint" id="profileEmailHint">Привяжите e-mail, чтобы не потерять облачный профиль и входить с другого устройства.</p>
-          <form class="profile-email__form" id="emailAttachForm" novalidate hidden>
-            <input class="input" type="email" id="profileEmailInput" name="profileEmail" placeholder="you@example.com" autocomplete="email" inputmode="email" aria-label="E-mail для восстановления">
-            <button class="btn btn--sm btn--secondary" type="submit" id="emailAttachBtn">Привязать</button>
-          </form>
-          <span class="field__error" id="profileEmailError" role="alert" hidden></span>
-        </div>
-
         <form id="profileForm" novalidate>
+          <label class="field" id="profileHandleField" hidden>
+            <span class="field-label">Ваш Telegram</span>
+            <input class="input" type="text" id="profileHandleInput" name="profileHandle" placeholder="@nickname" maxlength="33" autocomplete="username" aria-describedby="profileHandleHint profileHandleError" aria-invalid="false">
+            <span class="field__hint" id="profileHandleHint">По этому нику вас найдут друзья. Занятость проверяется в облаке.</span>
+            <span class="field__error" id="profileHandleError" role="alert" hidden></span>
+          </label>
+
           <label class="field">
             <span class="field-label">Никнейм</span>
             <input class="input" type="text" id="profileNameInput" name="profileName" placeholder="Как вас зовут на пит-лейне?" maxlength="24" autocomplete="nickname" required aria-describedby="profileNameError" aria-invalid="false">
@@ -823,7 +791,7 @@
 
       <p class="modal__note">
         <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
-        Демо-вход: код проверяется в браузере, реальная отправка через Telegram Bot API не выполняется. Если Supabase настроен, профиль и прогнозы синхронизируются с облаком; иначе остаются только в localStorage. E-mail нужен для восстановления доступа.
+        Вход и коды обрабатывает Supabase Auth. Пароль не нужен. Профиль, прогнозы, друзья и настройки синхронизируются с облаком; пока Supabase не настроен, приложение работает локально.
       </p>
     </div>
   </div>

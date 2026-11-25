@@ -2670,54 +2670,6 @@ body.modal-open { overflow: hidden; }
   letter-spacing: 0.06em;
 }
 
-.auth-alt {
-  margin: 12px 0 0;
-  color: var(--text-dim);
-  font-size: 10.5px;
-  text-align: center;
-}
-.auth-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent-text);
-  font: inherit;
-  font-weight: 650;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-.auth-link:hover { color: var(--text); }
-
-.profile-email {
-  margin: 0 0 16px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface-2);
-}
-.profile-email__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-.profile-email__head .field-label { margin: 0; }
-.profile-email .field__hint { margin-top: 4px; }
-.profile-email__form {
-  display: flex;
-  gap: 8px;
-  margin-top: 9px;
-}
-.profile-email__form .input {
-  height: 36px;
-  flex: 1;
-  min-width: 0;
-}
-.profile-email__form .btn { flex: none; }
-.profile-email .field__error { display: block; margin-top: 7px; }
-
 .auth-code-input {
   height: 44px;
   padding-left: 0.25em;
@@ -2761,14 +2713,14 @@ body.modal-open { overflow: hidden; }
   gap: 6px;
   min-width: 0;
 }
-.auth-account__tg {
+.auth-account__email {
   overflow: hidden;
   color: var(--text-dim);
   font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.auth-account__tg::before {
+.auth-account__email::before {
   content: '·';
   margin-right: 4px;
   opacity: 0.7;
@@ -3079,8 +3031,6 @@ body.modal-open { overflow: hidden; }
   .auth-code-input { font-size: 16px; letter-spacing: 0.25em; }
   .source-pill { display: none; }
   .cloud-pill { display: none; }
-  .profile-email__form { flex-direction: column; }
-  .profile-email__form .btn { width: 100%; }
   .card-head__icon { width: 34px; height: 34px; border-radius: 9px; }
   .card-title { font-size: 16px; }
   .segmented__btn { min-height: 54px; font-size: 9px; }

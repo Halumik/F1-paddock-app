@@ -1,10 +1,14 @@
 /**
- * F1 Paddock — необязательный облачный слой Supabase.
+ * F1 Paddock — облачный слой Supabase.
  *
- * Работает поверх js/storage.js и не заменяет его: localStorage остаётся
- * быстрым кэшем и офлайн-хранилищем, а Supabase — источником истины после
- * входа. Пока js/config.js пуст или SDK недоступен, слой полностью выключен
- * и приложение ведёт себя как раньше.
+ * Авторизация: только e-mail (Supabase Auth OTP / magic link). После входа
+ * приложение читает профиль из public.profiles. Если записи ещё нет,
+ * пользователь заполняет @ник, имя и команду, после чего вызывается
+ * bootstrap_profile. localStorage остаётся быстрым кэшем и офлайн-хранилищем,
+ * а Supabase — источником истины для авторизованного пользователя.
+ *
+ * Пока js/config.js пуст или SDK недоступен, слой полностью выключен:
+ * приложение работает локально, как раньше.
  */
 (function () {
   'use strict';
@@ -15,6 +19,8 @@
   var AUTH_KEY = STORE.AUTH_KEY;
   var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+  // Порядок важен: прогнозы уходят раньше отметок сессий, иначе серверный
+  // триггер race_watched уже запретит вставку прогноза.
   var PUSH_ORDER = [
     KEYS.profile,
     KEYS.status,
@@ -29,19 +35,19 @@
   var sessionUser = null;
   var userId = null;
   var email = '';
-  var pendingEmail = '';
   var ready = false;
   var syncing = false;
   var online = typeof navigator.onLine === 'boolean' ? navigator.onLine : true;
   var lastError = null;
   var initPromise = null;
-  var sessionPromise = null;
+  var afterSignInPromise = null;
   var pullPromise = null;
   var flushPromise = null;
   var flushTimer = null;
   var authSubscribed = false;
   var networkBound = false;
   var backgroundTimer = null;
+  var signOutInProgress = false;
 
   function isEnabled() {
     if (!CONFIG || CONFIG.enabled === false) return false;
@@ -68,6 +74,10 @@
     online = true;
   }
 
+  function errorMessage(error) {
+    return error && (error.message || String(error)) ? String(error.message || error) : 'Неизвестная ошибка';
+  }
+
   function getStatus() {
     return {
       enabled: isEnabled(),
@@ -75,10 +85,10 @@
       online: online,
       signedIn: Boolean(userId),
       hasSession: Boolean(sessionUser),
+      needsProfile: Boolean(sessionUser && !userId),
       email: email,
-      pendingEmail: pendingEmail,
       syncing: syncing,
-      error: lastError ? String(lastError.message || lastError) : null
+      error: lastError ? errorMessage(lastError) : null
     };
   }
 
@@ -151,98 +161,96 @@
   }
 
   function handleAuthEvent(event, session) {
-    if (session && session.user) {
+    if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session && session.user) {
+      afterSignIn(session.user).catch(function (error) {
+        setError(error);
+        emit('error');
+      });
+      return;
+    }
+
+    if ((event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') && session && session.user) {
       sessionUser = session.user;
       email = session.user.email || '';
-      pendingEmail = session.user.new_email || '';
-      if (event === 'SIGNED_IN') {
-        // Анонимная сессия создаётся ещё до bootstrap_profile, поэтому
-        // «вход» в UI включаем только когда на сервере уже есть профиль.
-        adoptIfProfileExists(session.user);
-      } else if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
-        emit(event === 'USER_UPDATED' ? 'email' : 'session');
-      }
+      emit('session');
       return;
     }
 
     if (event === 'SIGNED_OUT') {
-      sessionUser = null;
-      userId = null;
-      email = '';
-      pendingEmail = '';
+      if (signOutInProgress) return;
+      resetAuthState();
       emit('signed-out');
     }
   }
 
-  async function adoptIfProfileExists(user) {
-    try {
-      var exists = await hasProfile(user.id);
-      if (!exists) {
-        emit('session');
-        return;
+  function resetAuthState() {
+    sessionUser = null;
+    userId = null;
+    email = '';
+    ready = true;
+    STORE.setWriteHook(null);
+    STORE.clearOutbox();
+  }
+
+  async function fetchProfile(uid) {
+    var result = await client
+      .from('profiles')
+      .select('id,telegram_handle,display_name,team_id,onboarded,signed_in_at,updated_at')
+      .eq('id', uid)
+      .maybeSingle();
+    if (result.error) throw result.error;
+    return result.data || null;
+  }
+
+  /**
+   * Единая точка после появления сессии: magic link, OTP и восстановление
+   * сессии при загрузке проходят здесь. Дубли вызовов схлопываются.
+   */
+  async function afterSignIn(user) {
+    if (afterSignInPromise) return afterSignInPromise;
+
+    afterSignInPromise = (async function () {
+      sessionUser = user;
+      email = user.email || '';
+      var profile = await fetchProfile(user.id);
+
+      if (!profile) {
+        userId = null;
+        ready = true;
+        STORE.setWriteHook(null);
+        clearError();
+        emit('needs-profile');
+        return { ok: true, needsProfile: true, email: email };
       }
-      await adoptSession(user, { pull: true });
-    } catch (error) {
-      setError(error);
-      emit('error');
+
+      await adoptSession(user, profile, { pull: true });
+      emit('auth');
+      return { ok: true, needsProfile: false, email: email };
+    })();
+
+    try {
+      return await afterSignInPromise;
+    } finally {
+      afterSignInPromise = null;
     }
   }
 
-  async function adoptSession(user, options) {
+  async function adoptSession(user, profileRow, options) {
     sessionUser = user;
     userId = user.id;
     email = user.email || '';
-    pendingEmail = user.new_email || '';
     clearError();
+    STORE.setWriteHook(onStoreWrite);
 
     if (options && options.pull) {
       var outbox = STORE.loadOutbox();
       if (Object.keys(outbox).length) {
         var pushed = await flushOutbox();
         // Не затираем офлайн-правки серверным снимком, пока очередь не ушла.
-        if (!pushed.ok) {
-          emit('auth');
-          return;
-        }
+        if (!pushed.ok) return;
       }
-      await pullAll();
+      await pullAll(profileRow);
     }
-    emit('auth');
-  }
-
-  async function ensureSession() {
-    if (sessionUser) return sessionUser;
-    if (sessionPromise) return sessionPromise;
-
-    sessionPromise = (async function () {
-      var cloud = ensureClient();
-      if (!cloud) throw new Error('cloud_disabled');
-
-      var current = await cloud.auth.getSession();
-      if (current.error) throw current.error;
-      if (current.data && current.data.session && current.data.session.user) {
-        sessionUser = current.data.session.user;
-        return sessionUser;
-      }
-
-      var anonymous = await cloud.auth.signInAnonymously();
-      if (anonymous.error) throw anonymous.error;
-      if (!anonymous.data || !anonymous.data.user) throw new Error('anonymous_session_failed');
-      sessionUser = anonymous.data.user;
-      return sessionUser;
-    })();
-
-    try {
-      return await sessionPromise;
-    } finally {
-      sessionPromise = null;
-    }
-  }
-
-  async function hasProfile(uid) {
-    var result = await client.from('profiles').select('id').eq('id', uid).maybeSingle();
-    if (result.error) throw result.error;
-    return Boolean(result.data);
   }
 
   async function init() {
@@ -258,37 +266,27 @@
       try {
         var cloud = ensureClient();
         if (!cloud) throw new Error('cloud_unavailable');
-        STORE.setWriteHook(onStoreWrite);
 
         var current = await cloud.auth.getSession();
         if (current.error) throw current.error;
 
+        ready = true;
         var session = current.data && current.data.session;
         if (session && session.user) {
-          sessionUser = session.user;
-          email = session.user.email || '';
-          pendingEmail = session.user.new_email || '';
-
-          // После «выхода в гостевой режим» сессия сохранена, но локальный
-          // профиль без telegram. Не включаем вход автоматически.
-          var profile = STORE.loadProfile();
-          if (profile && profile.telegram) {
-            await adoptSession(session.user, { pull: true });
-          } else {
-            emit('session-restored');
-          }
-        } else {
-          emit('init');
+          var result = await afterSignIn(session.user);
+          startBackgroundSync();
+          return {
+            ok: true,
+            enabled: true,
+            signedIn: Boolean(userId),
+            needsProfile: Boolean(result && result.needsProfile),
+            email: email
+          };
         }
 
-        ready = true;
+        emit('init');
         startBackgroundSync();
-        return {
-          ok: true,
-          enabled: true,
-          signedIn: Boolean(userId),
-          pulled: Boolean(userId)
-        };
+        return { ok: true, enabled: true, signedIn: false, needsProfile: false };
       } catch (error) {
         setError(error);
         ready = true;
@@ -472,14 +470,13 @@
     if (updated.error) throw updated.error;
     if (updated.data && updated.data.length) return;
 
-    var insertPayload = {
+    var inserted = await client.from('user_prefs').insert({
       user_id: userId,
       time_mode: payload.time_mode,
       user_timezone: payload.user_timezone,
       theme: payload.theme,
       selected_race_id: payload.selected_race_id
-    };
-    var inserted = await client.from('user_prefs').insert(insertPayload);
+    });
     if (inserted.error) throw inserted.error;
   }
 
@@ -679,7 +676,7 @@
     }
   }
 
-  async function pullAll() {
+  async function pullAll(knownProfileRow) {
     if (!isEnabled() || !userId || !client) return { ok: true, skipped: true };
     if (pullPromise) return pullPromise;
 
@@ -689,10 +686,12 @@
     pullPromise = (async function () {
       try {
         var results = await Promise.all([
-          client.from('profiles')
-            .select('telegram_handle,display_name,team_id,onboarded,signed_in_at,updated_at')
-            .eq('id', userId)
-            .maybeSingle(),
+          knownProfileRow
+            ? Promise.resolve({ data: knownProfileRow, error: null })
+            : client.from('profiles')
+                .select('id,telegram_handle,display_name,team_id,onboarded,signed_in_at,updated_at')
+                .eq('id', userId)
+                .maybeSingle(),
           client.from('user_status')
             .select('mode,updated_at')
             .eq('user_id', userId)
@@ -765,7 +764,7 @@
       onboarded: profile.onboarded === true,
       updatedAt: profile.updated_at || null,
       telegram: profile.telegram_handle,
-      authMethod: 'telegram-mock',
+      authMethod: 'email',
       signedInAt: profile.signed_in_at || null
     };
 
@@ -816,85 +815,7 @@
     return snapshot;
   }
 
-  async function checkHandle(handle) {
-    if (!isEnabled()) return { ok: true, localOnly: true };
-
-    try {
-      var user = await ensureSession();
-      var result = await client.rpc('is_handle_available', { candidate: handle });
-      if (result.error) throw result.error;
-      clearError();
-      if (result.data === false) return { ok: false, code: 'handle_taken' };
-      return { ok: true, userId: user.id };
-    } catch (error) {
-      setError(error);
-      if (isNetworkError(error)) return { ok: true, localOnly: true, warning: 'network' };
-      return { ok: false, code: 'cloud_error', message: error.message || String(error) };
-    }
-  }
-
-  async function signInDemo(handle) {
-    if (!isEnabled()) return { ok: true, localOnly: true };
-
-    try {
-      var user = await ensureSession();
-      var existed = await hasProfile(user.id);
-      var profile = STORE.loadProfile();
-      var name = profile.name;
-      var team = profile.team;
-
-      // bootstrap_profile обновляет имя и команду при повторном входе.
-      // Для существующего аккаунта передаём серверные значения, чтобы
-      // гостевые локальные данные не перетёрли профиль.
-      if (existed) {
-        var current = await client.from('profiles')
-          .select('display_name,team_id')
-          .eq('id', user.id)
-          .maybeSingle();
-        if (!current.error && current.data) {
-          name = current.data.display_name;
-          team = current.data.team_id;
-        }
-      }
-
-      var bootstrapped = await client.rpc('bootstrap_profile', {
-        p_handle: handle,
-        p_name: name,
-        p_team: team
-      });
-
-      if (bootstrapped.error) {
-        if (bootstrapped.error.code === '23505') {
-          return { ok: false, code: 'handle_taken' };
-        }
-        throw bootstrapped.error;
-      }
-
-      sessionUser = user;
-      userId = user.id;
-      email = user.email || '';
-      pendingEmail = user.new_email || '';
-      clearError();
-
-      if (existed) {
-        await pullAll();
-      } else {
-        // Новый облачный аккаунт: сначала выгружаем гостевой снимок,
-        // затем читаем канонический ответ сервера.
-        await pushAll();
-        await pullAll();
-      }
-
-      emit('auth');
-      return { ok: true, userId: user.id, fresh: !existed };
-    } catch (error) {
-      setError(error);
-      if (isNetworkError(error)) return { ok: true, localOnly: true, warning: 'network' };
-      return { ok: false, code: 'cloud_error', message: error.message || String(error) };
-    }
-  }
-
-  async function signInWithEmail(address) {
+  async function sendEmailCode(address) {
     if (!isEnabled()) return { ok: true, localOnly: true };
 
     try {
@@ -902,84 +823,143 @@
       if (!cloud) throw new Error('cloud_unavailable');
       var result = await cloud.auth.signInWithOtp({
         email: address,
-        options: {
-          emailRedirectTo: redirectUrl(),
-          shouldCreateUser: false
-        }
+        options: { emailRedirectTo: redirectUrl() }
       });
       if (result.error) throw result.error;
       clearError();
-      return { ok: true, sent: true };
+      return { ok: true, email: address };
     } catch (error) {
       setError(error);
-      return { ok: false, code: 'email_error', message: error.message || String(error) };
+      if (isNetworkError(error)) {
+        return { ok: false, code: 'network', message: 'Нет связи с облаком. Проверьте интернет и попробуйте снова.' };
+      }
+      return { ok: false, code: 'email_error', message: errorMessage(error) };
     }
   }
 
-  async function attachEmail(address) {
+  async function verifyEmailCode(address, token) {
     if (!isEnabled()) return { ok: true, localOnly: true };
-    if (!userId || !client) return { ok: false, code: 'no_session' };
 
     try {
-      var result = await client.auth.updateUser(
-        { email: address },
-        { emailRedirectTo: redirectUrl() }
-      );
+      var cloud = ensureClient();
+      if (!cloud) throw new Error('cloud_unavailable');
+      var result = await cloud.auth.verifyOtp({
+        email: address,
+        token: token,
+        type: 'email'
+      });
       if (result.error) throw result.error;
 
-      var updatedUser = result.data && result.data.user;
-      if (updatedUser) {
-        sessionUser = updatedUser;
-        email = updatedUser.email || '';
-        pendingEmail = updatedUser.new_email || '';
-      } else {
-        pendingEmail = address;
-      }
+      var user = result.data && (result.data.user || (result.data.session && result.data.session.user));
+      if (!user) throw new Error('session_missing');
+
       clearError();
-      emit('email');
-      return { ok: true, pendingEmail: pendingEmail };
+      return await afterSignIn(user);
     } catch (error) {
       setError(error);
-      return { ok: false, code: 'email_error', message: error.message || String(error) };
+      if (isNetworkError(error)) {
+        return { ok: false, code: 'network', message: 'Нет связи с облаком. Проверьте интернет и попробуйте снова.' };
+      }
+      return { ok: false, code: 'invalid_code', message: errorMessage(error) };
+    }
+  }
+
+  async function checkHandle(handle) {
+    if (!isEnabled() || !client) return { ok: true, localOnly: true };
+    if (!sessionUser) return { ok: false, code: 'no_session' };
+
+    try {
+      var result = await client.rpc('is_handle_available', { candidate: handle });
+      if (result.error) throw result.error;
+      clearError();
+      return { ok: result.data !== false, code: result.data === false ? 'handle_taken' : null };
+    } catch (error) {
+      setError(error);
+      if (isNetworkError(error)) {
+        return { ok: false, code: 'network', message: 'Нет связи с облаком. Проверьте интернет и попробуйте снова.' };
+      }
+      return { ok: false, code: 'cloud_error', message: errorMessage(error) };
+    }
+  }
+
+  async function bootstrapProfile(input) {
+    if (!isEnabled() || !client) return { ok: true, localOnly: true };
+    if (!sessionUser) return { ok: false, code: 'no_session' };
+
+    var handle = input && input.handle;
+    var name = input && input.name;
+    var team = input && input.team;
+
+    try {
+      // Имя и команда сохраняются локально заранее: pushAll отправит их
+      // вместе с остальным гостевым снимком сразу после создания профиля.
+      STORE.saveProfile({ name: name, team: team, onboarded: true });
+
+      var result = await client.rpc('bootstrap_profile', {
+        p_handle: handle,
+        p_name: name,
+        p_team: team
+      });
+
+      if (result.error) {
+        if (result.error.code === '23505') return { ok: false, code: 'handle_taken' };
+        throw result.error;
+      }
+
+      userId = sessionUser.id;
+      email = sessionUser.email || '';
+      STORE.setWriteHook(onStoreWrite);
+      STORE.saveProfile({
+        telegram: handle,
+        authMethod: 'email',
+        signedInAt: new Date().toISOString(),
+        onboarded: true
+      });
+
+      await pushAll();
+      await pullAll();
+      clearError();
+      emit('auth');
+      return { ok: true, needsProfile: false, email: email };
+    } catch (error) {
+      setError(error);
+      if (isNetworkError(error)) {
+        return { ok: false, code: 'network', message: 'Нет связи с облаком. Профиль не создан, попробуйте снова.' };
+      }
+      return { ok: false, code: 'cloud_error', message: errorMessage(error) };
     }
   }
 
   async function signOut() {
-    if (!isEnabled() || !client) return { ok: true, localOnly: true };
-
-    try {
-      if (email) {
-        var result = await client.auth.signOut();
-        if (result.error) throw result.error;
-        userId = null;
-        sessionUser = null;
-        email = '';
-        pendingEmail = '';
-        emit('signed-out');
-        return { ok: true, signedOut: true };
-      }
-
-      // Анонимный аккаунт без recovery-метода нельзя терять:
-      // оставляем сессию, но показываем гостевой интерфейс.
-      userId = null;
-      emit('guest');
-      return { ok: true, keptSession: true };
-    } catch (error) {
-      setError(error);
-      return { ok: false, code: 'signout_error', message: error.message || String(error) };
+    if (!isEnabled() || !client) {
+      resetAuthState();
+      emit('signed-out');
+      return { ok: true, localOnly: true };
     }
-  }
 
-  function hasRecovery() {
-    return Boolean(email);
-  }
+    var failure = null;
+    signOutInProgress = true;
+    try {
+      var result = await client.auth.signOut();
+      if (result.error) failure = result.error;
+    } catch (error) {
+      failure = error;
+    }
 
-  function getEmail() {
-    return email;
-  }
+    if (failure) {
+      // Даже без сети локальная сессия должна быть удалена.
+      try {
+        await client.auth.signOut({ scope: 'local' });
+      } catch (error) {
+        // Локальная очистка ниже всё равно выполнится.
+      }
+    }
 
-  function getPendingEmail() {
-    return pendingEmail;
+    signOutInProgress = false;
+    resetAuthState();
+    clearError();
+    emit('signed-out');
+    return { ok: true, warning: failure ? errorMessage(failure) : null };
   }
 
   window.F1Cloud = {
@@ -987,14 +967,12 @@
     init: init,
     getStatus: getStatus,
     onChange: onChange,
+    sendEmailCode: sendEmailCode,
+    verifyEmailCode: verifyEmailCode,
     checkHandle: checkHandle,
-    signInDemo: signInDemo,
-    signInWithEmail: signInWithEmail,
-    attachEmail: attachEmail,
+    bootstrapProfile: bootstrapProfile,
     signOut: signOut,
-    hasRecovery: hasRecovery,
-    getEmail: getEmail,
-    getPendingEmail: getPendingEmail,
+    getEmail: function () { return email; },
     pullAll: pullAll,
     pushAll: pushAll,
     flushOutbox: flushOutbox
