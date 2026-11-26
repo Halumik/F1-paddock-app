@@ -284,18 +284,6 @@ ol, ul { list-style: none; }
 }
 .btn--accent:hover { filter: brightness(1.05); }
 
-.btn--telegram {
-  background: var(--surface-2);
-  border-color: var(--border-strong);
-  color: var(--text);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-}
-.btn--telegram .icon { color: var(--accent-text); }
-.btn--telegram:hover {
-  background: var(--surface-3);
-  border-color: var(--border-hover);
-}
-
 .btn--secondary {
   background: var(--surface-2);
   border-color: var(--border-strong);
@@ -2659,16 +2647,6 @@ body.modal-open { overflow: hidden; }
   flex: none;
 }
 .auth-hint b { color: var(--text); font-weight: 700; }
-.auth-hint code {
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: var(--surface-3);
-  color: var(--accent-text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-}
 
 .auth-code-input {
   height: 44px;

@@ -93,9 +93,7 @@
     watched: { label: 'Посмотрел', note: 'Уже посмотрел и готов к разбору.' }
   };
 
-  // Mock-авторизация: код проверяется на клиенте, реального Bot API нет.
-  // Значение не хранится в localStorage и не логируется.
-  var TELEGRAM_BOT_HANDLE = '@F1PaddockBot';
+  // @ник в Telegram — публичное поле профиля, а не способ входа.
   var TELEGRAM_HANDLE_RE = /^@[A-Za-z][A-Za-z0-9_]{4,31}$/;
 
   var systemThemeQuery = null;
@@ -120,9 +118,6 @@
     modalMode: null,
     modalClosing: false,
     authStep: null,
-    pendingTelegram: '',
-    codeRequestedAt: null,
-    authConfirmedCode: false,
     authEmail: '',
     needsProfile: false,
     selectedTeam: 'ferrari',
@@ -815,11 +810,7 @@
 
   function isSignedIn(profile) {
     var current = profile || state.profile;
-    return Boolean(current && current.telegram);
-  }
-
-  function isValidTelegramHandle(handle) {
-    return TELEGRAM_HANDLE_RE.test(handle) && handle.toLowerCase() !== TELEGRAM_BOT_HANDLE.toLowerCase();
+    return Boolean(current && current.telegram && current.authMethod === 'email');
   }
 
   function resolvedTheme() {
@@ -994,7 +985,6 @@
     if (reason === 'pulled' || reason === 'auth') {
       if (reason === 'auth') {
         state.needsProfile = false;
-        state.authConfirmedCode = false;
         state.authEmail = status.email || state.authEmail || '';
       }
       refreshFromStore();
@@ -1010,7 +1000,6 @@
 
     if (reason === 'needs-profile') {
       state.needsProfile = true;
-      state.authConfirmedCode = true;
       state.authEmail = status.email || state.authEmail || '';
       refreshFromStore();
       renderFromStore();
@@ -1028,7 +1017,6 @@
     if (reason === 'signed-out') {
       state.needsProfile = false;
       state.authEmail = '';
-      state.authConfirmedCode = false;
       if (isSignedIn()) state.profile = STORE.logoutProfile();
       refreshFromStore();
       renderFromStore();
@@ -1560,9 +1548,6 @@
   }
 
   function resetAuthForms() {
-    state.pendingTelegram = '';
-    state.codeRequestedAt = null;
-    state.authConfirmedCode = false;
     state.authEmail = '';
 
     [el.emailInput, el.codeInput, el.profileHandleInput, el.profileNameInput].forEach(function (input) {
@@ -1672,7 +1657,7 @@
 
     if (step === 'profile') {
       if (el.profileHandleField) el.profileHandleField.hidden = !state.needsProfile;
-      if (el.profileHandleInput) el.profileHandleInput.value = state.needsProfile ? (state.pendingTelegram || '') : '';
+      if (el.profileHandleInput) el.profileHandleInput.value = '';
       el.profileNameInput.value = state.profile.name === 'Гонщик' ? '' : state.profile.name;
       renderTeamGrid();
       applyTeam(state.selectedTeam);
@@ -1712,7 +1697,6 @@
 
     resetAuthForms();
     if (state.needsProfile) {
-      state.authConfirmedCode = true;
       state.authStep = 'profile';
     } else {
       state.authStep = mode === 'onboarding'
@@ -1742,9 +1726,6 @@
     modalCloseTimer = null;
     state.modalMode = null;
     state.authStep = null;
-    state.pendingTelegram = '';
-    state.codeRequestedAt = null;
-    state.authConfirmedCode = false;
 
     el.profileModal.hidden = true;
     el.profileModal.classList.remove('is-open', 'is-closing');
@@ -1822,7 +1803,6 @@
     }
 
     state.authEmail = address;
-    state.codeRequestedAt = new Date().toISOString();
     el.codeInput.value = '';
     clearFieldError(el.codeInput, el.codeError);
     if (el.codeEmail) el.codeEmail.textContent = address;
@@ -1860,7 +1840,6 @@
 
     if (result.needsProfile) {
       state.needsProfile = true;
-      state.authConfirmedCode = true;
       state.selectedTeam = state.profile.team;
       refreshFromStore();
       renderFromStore();
@@ -1870,7 +1849,6 @@
     }
 
     state.needsProfile = false;
-    state.authConfirmedCode = false;
     refreshFromStore();
     renderFromStore();
     closeProfileModal(false);
@@ -1939,7 +1917,6 @@
 
     state.needsProfile = false;
     state.authEmail = '';
-    state.authConfirmedCode = false;
     closeProfileModal(false);
     toast(
       wasCloud
@@ -2566,10 +2543,6 @@
           setFieldError(el.profileHandleInput, el.profileHandleError, 'Укажите Telegram-ник: латиница, цифры или подчёркивание.');
           return;
         }
-        if (handle.toLowerCase() === TELEGRAM_BOT_HANDLE.toLowerCase()) {
-          setFieldError(el.profileHandleInput, el.profileHandleError, 'Это ник демо-бота. Укажите свой Telegram-ник.');
-          return;
-        }
         if (!TELEGRAM_HANDLE_RE.test(handle)) {
           setFieldError(el.profileHandleInput, el.profileHandleError, 'Ник в Telegram: от 5 до 32 символов, начинается с буквы, дальше латиница, цифры или _.');
           return;
@@ -2610,8 +2583,6 @@
         }
 
         state.needsProfile = false;
-        state.authConfirmedCode = false;
-        state.pendingTelegram = '';
         refreshFromStore();
         renderFromStore();
         closeProfileModal(false);
@@ -2624,7 +2595,6 @@
         team: state.selectedTeam,
         onboarded: true
       });
-      state.authConfirmedCode = false;
       renderProfile();
       renderCloudStatus();
       closeProfileModal(false);

@@ -185,13 +185,16 @@
       profile.updatedAt = raw.updatedAt;
     }
 
-    // Telegram-поля необязательны: старые записи без них остаются гостевыми.
+    // Вход возможен только по e-mail. Старый локальный демо-профиль без
+    // authMethod: "email" читается как гостевой, имя и команда сохраняются.
     profile.telegram = normalizeTelegramHandle(raw.telegram);
-    if (profile.telegram) {
-      profile.authMethod = raw.authMethod === 'email' ? 'email' : 'telegram-mock';
+    if (profile.telegram && raw.authMethod === 'email') {
+      profile.authMethod = 'email';
       if (typeof raw.signedInAt === 'string' && !Number.isNaN(Date.parse(raw.signedInAt))) {
         profile.signedInAt = raw.signedInAt;
       }
+    } else {
+      profile.telegram = null;
     }
     return profile;
   }
@@ -429,14 +432,6 @@
       });
       writeRaw(KEYS.profile, JSON.stringify(next));
       return next;
-    },
-    saveTelegramAuth: function (handle) {
-      return this.saveProfile({
-        telegram: handle,
-        authMethod: 'telegram-mock',
-        signedInAt: nowISO(),
-        onboarded: true
-      });
     },
     saveEmailAuth: function (handle) {
       return this.saveProfile({

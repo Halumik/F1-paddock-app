@@ -201,7 +201,7 @@
   <script>
     /*
      * Pre-paint hydration. The header ships with the guest state, so a
-     * returning user would otherwise see "Войти через Telegram" for a frame
+     * returning user would otherwise see "Войти по e-mail" for a frame
      * before js/app.js reads localStorage. This synchronous block runs while
      * the body is still parsing and writes the same fields app.js will.
      */
@@ -250,9 +250,9 @@
             if (avatarNode) avatarNode.textContent = initials;
           }
 
-          var telegram = typeof profile.telegram === 'string' &&
-            /^@[A-Za-z][A-Za-z0-9_]{4,31}$/.test(profile.telegram) &&
-            profile.telegram.toLowerCase() !== '@f1paddockbot'
+          var telegram = profile.authMethod === 'email' &&
+            typeof profile.telegram === 'string' &&
+            /^@[A-Za-z][A-Za-z0-9_]{4,31}$/.test(profile.telegram)
             ? profile.telegram
             : '';
           if (telegram) {
