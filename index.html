@@ -44,6 +44,10 @@
       <rect x="5" y="10.5" width="14" height="10" rx="2.4"/>
       <path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5M12 14.6v2.2"/>
     </symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24">
+      <rect x="3.4" y="5.2" width="17.2" height="13.6" rx="2.2"/>
+      <path d="m3.9 7.1 8.1 5.6 8.1-5.6"/>
+    </symbol>
     <symbol id="i-check" viewBox="0 0 24 24">
       <path d="M5 12.4 9.6 17 19 7.5"/>
     </symbol>
@@ -488,33 +492,51 @@
             <form id="predictionForm" novalidate>
               <div class="predictor__row">
                 <span class="position-medal" data-position="1" aria-hidden="true">P1</span>
-                <label class="predictor__field">
-                  <span class="field-label">Победитель</span>
-                  <span class="select-wrap">
-                    <select class="input select" id="p1Select" data-position="p1" aria-label="P1 — победитель"></select>
-                    <svg class="select-chevron icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
-                  </span>
-                </label>
+                <div class="predictor__field">
+                  <span class="field-label" id="p1FieldLabel">Победитель</span>
+                  <div class="driver-select" id="p1Picker" data-position="p1">
+                    <button class="driver-select__trigger" type="button" id="p1Trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="p1Panel" aria-labelledby="p1FieldLabel p1TriggerValue">
+                      <span class="driver-select__value" id="p1TriggerValue">
+                        <span class="driver-select__placeholder">Выберите пилота</span>
+                      </span>
+                      <svg class="driver-select__chevron icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
+                    </button>
+                    <div class="driver-select__panel" id="p1Panel" role="listbox" aria-labelledby="p1FieldLabel" hidden></div>
+                    <input type="hidden" id="p1Select" name="p1" value="">
+                  </div>
+                </div>
               </div>
               <div class="predictor__row">
                 <span class="position-medal" data-position="2" aria-hidden="true">P2</span>
-                <label class="predictor__field">
-                  <span class="field-label">Второе место</span>
-                  <span class="select-wrap">
-                    <select class="input select" id="p2Select" data-position="p2" aria-label="P2 — второе место"></select>
-                    <svg class="select-chevron icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
-                  </span>
-                </label>
+                <div class="predictor__field">
+                  <span class="field-label" id="p2FieldLabel">Второе место</span>
+                  <div class="driver-select" id="p2Picker" data-position="p2">
+                    <button class="driver-select__trigger" type="button" id="p2Trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="p2Panel" aria-labelledby="p2FieldLabel p2TriggerValue">
+                      <span class="driver-select__value" id="p2TriggerValue">
+                        <span class="driver-select__placeholder">Выберите пилота</span>
+                      </span>
+                      <svg class="driver-select__chevron icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
+                    </button>
+                    <div class="driver-select__panel" id="p2Panel" role="listbox" aria-labelledby="p2FieldLabel" hidden></div>
+                    <input type="hidden" id="p2Select" name="p2" value="">
+                  </div>
+                </div>
               </div>
               <div class="predictor__row">
                 <span class="position-medal" data-position="3" aria-hidden="true">P3</span>
-                <label class="predictor__field">
-                  <span class="field-label">Третье место</span>
-                  <span class="select-wrap">
-                    <select class="input select" id="p3Select" data-position="p3" aria-label="P3 — третье место"></select>
-                    <svg class="select-chevron icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
-                  </span>
-                </label>
+                <div class="predictor__field">
+                  <span class="field-label" id="p3FieldLabel">Третье место</span>
+                  <div class="driver-select" id="p3Picker" data-position="p3">
+                    <button class="driver-select__trigger" type="button" id="p3Trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="p3Panel" aria-labelledby="p3FieldLabel p3TriggerValue">
+                      <span class="driver-select__value" id="p3TriggerValue">
+                        <span class="driver-select__placeholder">Выберите пилота</span>
+                      </span>
+                      <svg class="driver-select__chevron icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
+                    </button>
+                    <div class="driver-select__panel" id="p3Panel" role="listbox" aria-labelledby="p3FieldLabel" hidden></div>
+                    <input type="hidden" id="p3Select" name="p3" value="">
+                  </div>
+                </div>
               </div>
               <p class="form-hint" id="predictionHint">Выберите трёх разных пилотов.</p>
               <button class="btn btn--accent btn--block" id="savePredictionBtn" type="submit">
@@ -684,7 +706,7 @@
         </li>
         <li class="auth-stepper__item" data-step="code">
           <span class="auth-stepper__dot">2</span>
-          <span class="auth-stepper__label">Код</span>
+          <span class="auth-stepper__label">Письмо</span>
         </li>
         <li class="auth-stepper__item" data-step="profile">
           <span class="auth-stepper__dot">3</span>
@@ -698,8 +720,8 @@
             <svg class="icon"><use href="#i-lock"></use></svg>
           </span>
           <div>
-            <strong>Вход по e-mail</strong>
-            <p>Пришлём шестизначный код и ссылку для входа. После первого входа попросим @ник в Telegram, имя и любимую команду.</p>
+            <strong>Вход в паддок</strong>
+            <p>Войдите по e-mail и паролю или создайте аккаунт. Есть вход без пароля по ссылке. После первого входа попросим @ник в Telegram, имя и любимую команду.</p>
           </div>
         </div>
         <div class="modal__actions">
@@ -713,17 +735,59 @@
 
       <section class="auth-step" id="emailStep" hidden>
         <form id="emailForm" novalidate>
+          <div class="auth-switch" role="tablist" aria-label="Вход или регистрация">
+            <button class="auth-switch__btn is-active" type="button" role="tab" aria-selected="true" data-auth-mode="signin">Вход</button>
+            <button class="auth-switch__btn" type="button" role="tab" aria-selected="false" data-auth-mode="signup">Регистрация</button>
+          </div>
+
           <label class="field">
             <span class="field-label">E-mail</span>
             <input class="input" type="email" id="emailInput" name="email" placeholder="you@example.com" autocomplete="email" inputmode="email" required aria-describedby="emailHint emailError" aria-invalid="false">
-            <span class="field__hint" id="emailHint">Пришлём код и ссылку для входа. Новый аккаунт создаётся автоматически.</span>
+            <span class="field__hint" id="emailHint">Введите e-mail аккаунта Supabase.</span>
             <span class="field__error" id="emailError" role="alert" hidden></span>
           </label>
+
+          <label class="field">
+            <span class="field-label">Пароль</span>
+            <input class="input" type="password" id="emailPasswordInput" name="password" placeholder="••••••••" autocomplete="current-password" required aria-describedby="emailPasswordHint emailPasswordError" aria-invalid="false">
+            <span class="field__hint" id="emailPasswordHint">Минимум 8 символов.</span>
+            <span class="field__error" id="emailPasswordError" role="alert" hidden></span>
+          </label>
+
+          <p class="auth-hint" id="emailModeHint">
+            <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
+            <span>Войдите с паролем или запросите ссылку для входа без пароля.</span>
+          </p>
+
           <div class="modal__actions">
             <button class="btn btn--ghost" type="button" id="emailGuestBtn">Продолжить как гость</button>
-            <button class="btn btn--accent" type="submit" id="emailSubmitBtn">Получить код</button>
+            <button class="btn btn--accent" type="submit" id="emailSubmitBtn">Войти</button>
+          </div>
+
+          <div class="auth-links">
+            <button class="auth-link" type="button" id="magicLinkBtn">Войти без пароля по ссылке</button>
           </div>
         </form>
+      </section>
+
+      <section class="auth-step" id="confirmStep" hidden>
+        <div class="auth-welcome">
+          <span class="auth-welcome__icon" aria-hidden="true">
+            <svg class="icon"><use href="#i-mail"></use></svg>
+          </span>
+          <div>
+            <strong>Проверьте почту</strong>
+            <p>Мы отправили письмо на <b id="confirmEmail">you@example.com</b>. Откройте ссылку в этом браузере, чтобы подтвердить аккаунт и продолжить.</p>
+          </div>
+        </div>
+        <p class="auth-hint">
+          <svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg>
+          <span>Если письма нет, проверьте «Спам» или отправьте его снова. После подтверждения вы вернётесь к созданию профиля.</span>
+        </p>
+        <div class="modal__actions">
+          <button class="btn btn--ghost" type="button" id="confirmChangeEmailBtn">Изменить e-mail</button>
+          <button class="btn btn--accent" type="button" id="resendConfirmBtn">Отправить письмо снова</button>
+        </div>
       </section>
 
       <section class="auth-step" id="codeStep" hidden>
@@ -787,11 +851,34 @@
             </button>
           </div>
         </form>
+
+        <div class="auth-password" id="profilePasswordBlock" hidden>
+          <button class="auth-link" type="button" id="profilePasswordToggle" aria-expanded="false" aria-controls="passwordForm">
+            Задать пароль для быстрого входа
+          </button>
+          <form id="passwordForm" novalidate hidden>
+            <label class="field">
+              <span class="field-label">Новый пароль</span>
+              <input class="input" type="password" id="newPasswordInput" name="newPassword" placeholder="••••••••" autocomplete="new-password" aria-describedby="newPasswordHint newPasswordError" aria-invalid="false">
+              <span class="field__hint" id="newPasswordHint">Если вы входили по ссылке, задайте пароль — дальше можно входить быстрее.</span>
+              <span class="field__error" id="newPasswordError" role="alert" hidden></span>
+            </label>
+            <label class="field">
+              <span class="field-label">Повторите пароль</span>
+              <input class="input" type="password" id="repeatPasswordInput" name="repeatPassword" placeholder="••••••••" autocomplete="new-password" aria-describedby="repeatPasswordError" aria-invalid="false">
+              <span class="field__error" id="repeatPasswordError" role="alert" hidden></span>
+            </label>
+            <div class="modal__actions">
+              <button class="btn btn--ghost" type="button" id="cancelPasswordBtn">Отмена</button>
+              <button class="btn btn--accent" type="submit" id="savePasswordBtn">Сохранить пароль</button>
+            </div>
+          </form>
+        </div>
       </section>
 
       <p class="modal__note">
         <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
-        Вход и коды обрабатывает Supabase Auth. Пароль не нужен. Профиль, прогнозы, друзья и настройки синхронизируются с облаком; пока Supabase не настроен, приложение работает локально.
+        Вход, регистрацию и пароли обрабатывает Supabase Auth. Magic link остаётся запасным способом входа. Профиль, прогнозы, друзья и настройки синхронизируются с облаком; пока Supabase не настроен, приложение работает локально.
       </p>
     </div>
   </div>

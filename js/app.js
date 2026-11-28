@@ -119,6 +119,7 @@
     modalClosing: false,
     authStep: null,
     authEmail: '',
+    authMode: 'signin',
     needsProfile: false,
     selectedTeam: 'ferrari',
     lastFocus: null,
@@ -1549,19 +1550,22 @@
 
   function resetAuthForms() {
     state.authEmail = '';
+    state.authMode = 'signin';
 
-    [el.emailInput, el.codeInput, el.profileHandleInput, el.profileNameInput].forEach(function (input) {
+    [el.emailInput, el.emailPasswordInput, el.codeInput, el.profileHandleInput, el.profileNameInput, el.newPasswordInput, el.repeatPasswordInput].forEach(function (input) {
       if (!input) return;
       input.value = '';
       input.classList.remove('is-invalid');
       input.setAttribute('aria-invalid', 'false');
     });
 
-    [el.emailError, el.codeError, el.profileHandleError, el.profileNameError].forEach(function (node) {
+    [el.emailError, el.emailPasswordError, el.codeError, el.profileHandleError, el.profileNameError, el.newPasswordError, el.repeatPasswordError].forEach(function (node) {
       if (!node) return;
       node.hidden = true;
       node.textContent = '';
     });
+
+    collapsePasswordForm();
   }
 
   function setFieldError(input, errorNode, message) {
@@ -1594,14 +1598,16 @@
       return {
         eyebrow: 'Вход в паддок',
         title: 'Вход в паддок',
-        desc: 'Войдите по e-mail, чтобы профиль, прогнозы, друзья и настройки хранились в облаке. Или продолжите как гость — данные останутся в браузере.'
+        desc: 'Войдите по e-mail и паролю, создайте аккаунт или запросите ссылку без пароля. Или продолжите как гость — данные останутся в браузере.'
       };
     }
     if (step === 'email') {
       return {
         eyebrow: 'Шаг 1 из 3',
-        title: 'Ваш e-mail',
-        desc: 'Пришлём шестизначный код и ссылку для входа. Пароль не нужен, новый аккаунт создаётся автоматически.'
+        title: state.authMode === 'signup' ? 'Создать аккаунт' : 'Ваш e-mail',
+        desc: state.authMode === 'signup'
+          ? 'Задайте e-mail и пароль. Если в Supabase включено подтверждение почты, пришлём письмо со ссылкой.'
+          : 'Войдите с паролем. Если пароль забыт или не задан, запросите ссылку для входа без пароля.'
       };
     }
     if (step === 'code') {
@@ -1611,13 +1617,50 @@
         desc: 'Введите шесть цифр из письма или откройте ссылку в этом браузере — вход произойдёт автоматически.'
       };
     }
+    if (step === 'confirm') {
+      return {
+        eyebrow: 'Шаг 2 из 3',
+        title: 'Подтвердите почту',
+        desc: 'Аккаунт создан, но Supabase просит подтвердить e-mail. Откройте ссылку из письма в этом браузере.'
+      };
+    }
     return {
       eyebrow: firstRunProfile ? 'Шаг 3 из 3' : 'Профиль болельщика',
       title: firstRunProfile ? 'Профиль в паддоке' : 'Изменить профиль',
       desc: firstRunProfile
         ? 'E-mail подтверждён. Укажите @ник в Telegram, имя и любимую команду — после этого включится синхронизация.'
-        : 'Смените @ник, никнейм или любимую команду — изменения уйдут в облако.'
+        : 'Смените @ник, никнейм или любимую команду — изменения уйдут в облако. Здесь же можно задать пароль.'
     };
+  }
+
+  function renderAuthMode() {
+    var signup = state.authMode === 'signup';
+    if (el.emailSubmitBtn) el.emailSubmitBtn.textContent = signup ? 'Создать аккаунт' : 'Войти';
+    if (el.emailHint) {
+      el.emailHint.textContent = signup
+        ? 'Новый аккаунт создаётся на вкладке «Регистрация».'
+        : 'Введите e-mail аккаунта Supabase.';
+    }
+    if (el.emailPasswordHint) {
+      el.emailPasswordHint.textContent = signup
+        ? 'Минимум 8 символов. Пароль хранит Supabase Auth.'
+        : 'Введите пароль или запросите ссылку для входа без пароля.';
+    }
+    if (el.emailModeHint) {
+      el.emailModeHint.querySelector('span').textContent = signup
+        ? 'После регистрации пришлём письмо, если в Supabase включено подтверждение почты.'
+        : 'Войдите с паролем или запросите ссылку для входа без пароля.';
+    }
+    if (el.emailPasswordInput) {
+      el.emailPasswordInput.setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
+    }
+    if (el.authModeButtons) {
+      el.authModeButtons.forEach(function (button) {
+        var active = button.dataset.authMode === state.authMode;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-selected', String(active));
+      });
+    }
   }
 
   function renderAuthStep() {
@@ -1629,6 +1672,7 @@
     el.authWelcomeStep.hidden = step !== 'welcome';
     el.codeStep.hidden = step !== 'code';
     el.emailStep.hidden = step !== 'email';
+    el.confirmStep.hidden = step !== 'confirm';
     el.profileStep.hidden = step !== 'profile';
 
     el.profileModalEyebrow.textContent = copy.eyebrow;
@@ -1640,20 +1684,31 @@
     el.authStepper.hidden = step === 'welcome' ||
       (state.modalMode === 'edit' && signedIn && !state.needsProfile);
     var order = ['email', 'code', 'profile'];
-    var activeIndex = order.indexOf(step);
+    var activeIndex = step === 'confirm' ? 1 : order.indexOf(step);
     $all('[data-step]', el.authStepper).forEach(function (item, index) {
       item.classList.toggle('is-active', index === activeIndex);
       item.classList.toggle('is-complete', index < activeIndex);
     });
 
+    renderAuthMode();
+
     el.accountAvatar.textContent = initials(state.profile.name);
     el.accountName.textContent = state.profile.name;
     if (el.accountEmail) el.accountEmail.textContent = state.authEmail || state.cloudEmail || '—';
     if (el.codeEmail) el.codeEmail.textContent = state.authEmail || state.cloudEmail || 'вашу почту';
+    if (el.confirmEmail) el.confirmEmail.textContent = state.authEmail || state.cloudEmail || 'вашу почту';
     el.logoutBtn.hidden = !signedIn && !state.needsProfile;
     el.skipProfileBtn.hidden = Boolean(state.needsProfile);
     el.skipProfileBtn.textContent = state.needsProfile ? 'Пропустить' : 'Отмена';
     el.saveProfileBtn.textContent = state.needsProfile ? 'Создать профиль' : 'Сохранить';
+
+    // Пароль можно задать только у существующего аккаунта; на шаге создания
+    // профиля блок скрыт, чтобы не отвлекать от @ника и команды.
+    if (el.profilePasswordBlock) {
+      var canSetPassword = signedIn && !state.needsProfile;
+      el.profilePasswordBlock.hidden = !canSetPassword;
+      if (!canSetPassword) collapsePasswordForm();
+    }
 
     if (step === 'profile') {
       if (el.profileHandleField) el.profileHandleField.hidden = !state.needsProfile;
@@ -1669,6 +1724,7 @@
       var target = step === 'welcome' ? el.welcomeEmailBtn
         : step === 'email' ? el.emailInput
         : step === 'code' ? el.codeInput
+        : step === 'confirm' ? el.resendConfirmBtn
         : state.needsProfile && el.profileHandleInput ? el.profileHandleInput
         : el.profileNameInput;
       if (target) {
@@ -1701,7 +1757,7 @@
     } else {
       state.authStep = mode === 'onboarding'
         ? 'welcome'
-        : (isSignedIn() ? 'profile' : 'welcome');
+        : (isSignedIn() ? 'profile' : 'email');
     }
 
     el.profileModal.hidden = false;
@@ -1782,10 +1838,22 @@
   async function handleEmailSubmit(event) {
     event.preventDefault();
     var address = normalizeEmail(el.emailInput.value);
+    var password = el.emailPasswordInput ? el.emailPasswordInput.value : '';
+    var signup = state.authMode === 'signup';
+
     clearFieldError(el.emailInput, el.emailError);
+    clearFieldError(el.emailPasswordInput, el.emailPasswordError);
 
     if (!address) {
       setFieldError(el.emailInput, el.emailError, 'Введите корректный e-mail, например you@example.com.');
+      return;
+    }
+    if (!password) {
+      setFieldError(el.emailPasswordInput, el.emailPasswordError, 'Введите пароль.');
+      return;
+    }
+    if (signup && password.length < 8) {
+      setFieldError(el.emailPasswordInput, el.emailPasswordError, 'Пароль должен содержать минимум 8 символов.');
       return;
     }
     if (!cloudEnabled()) {
@@ -1794,8 +1862,66 @@
     }
 
     setBusy(el.emailSubmitBtn, true);
-    var result = await CLOUD.sendEmailCode(address);
+    var result = signup
+      ? await CLOUD.signUpWithPassword(address, password)
+      : await CLOUD.signInWithPassword(address, password);
     setBusy(el.emailSubmitBtn, false);
+
+    if (!result.ok) {
+      if (result.code === 'invalid_credentials' || result.code === 'weak_password') {
+        setFieldError(el.emailPasswordInput, el.emailPasswordError, result.message);
+      } else {
+        setFieldError(el.emailInput, el.emailError, result.message || 'Не удалось выполнить вход. Попробуйте ещё раз.');
+      }
+      return;
+    }
+
+    state.authEmail = address;
+
+    if (result.needsConfirmation) {
+      el.confirmEmail.textContent = address;
+      goToAuthStep('confirm');
+      toast('Аккаунт создан. Проверьте почту и откройте ссылку для подтверждения.', 'info', { icon: 'mail' });
+      return;
+    }
+
+    if (result.needsProfile) {
+      state.needsProfile = true;
+      state.selectedTeam = state.profile.team;
+      refreshFromStore();
+      renderFromStore();
+      goToAuthStep('profile');
+      toast(
+        signup ? 'Аккаунт создан. Заполните профиль, чтобы включить синхронизацию.' : 'E-mail подтверждён. Заполните профиль, чтобы включить синхронизацию.',
+        'success',
+        { icon: 'check' }
+      );
+      return;
+    }
+
+    state.needsProfile = false;
+    refreshFromStore();
+    renderFromStore();
+    closeProfileModal(false);
+    toast('Вы вошли: ' + (result.email || address) + '.', 'success', { icon: 'user' });
+  }
+
+  async function handleMagicLink() {
+    var address = normalizeEmail(el.emailInput.value);
+    clearFieldError(el.emailInput, el.emailError);
+
+    if (!address) {
+      setFieldError(el.emailInput, el.emailError, 'Сначала введите e-mail, на который отправить ссылку.');
+      return;
+    }
+    if (!cloudEnabled()) {
+      setFieldError(el.emailInput, el.emailError, 'Вход по ссылке недоступен: Supabase не настроен. Можно продолжить как гость.');
+      return;
+    }
+
+    setBusy(el.magicLinkBtn, true);
+    var result = await CLOUD.sendEmailCode(address);
+    setBusy(el.magicLinkBtn, false);
 
     if (!result.ok) {
       setFieldError(el.emailInput, el.emailError, result.message || 'Не удалось отправить письмо. Попробуйте ещё раз.');
@@ -1807,7 +1933,110 @@
     clearFieldError(el.codeInput, el.codeError);
     if (el.codeEmail) el.codeEmail.textContent = address;
     goToAuthStep('code');
-    toast('Код и ссылка для входа отправлены на ' + address + '.', 'info', { icon: 'user' });
+    toast('Код и ссылка для входа отправлены на ' + address + '.', 'info', { icon: 'mail' });
+  }
+
+  async function handleResendConfirmation() {
+    var address = state.authEmail || state.cloudEmail;
+    if (!address) {
+      goToAuthStep('email');
+      return;
+    }
+    if (!cloudEnabled()) {
+      toast('Повторная отправка недоступна: Supabase не настроен.', 'warn', { icon: 'warning' });
+      return;
+    }
+
+    setBusy(el.resendConfirmBtn, true);
+    var result = await CLOUD.resendConfirmation(address);
+    setBusy(el.resendConfirmBtn, false);
+
+    if (!result.ok) {
+      toast(result.message || 'Не удалось отправить письмо повторно.', 'error', { icon: 'warning' });
+      return;
+    }
+    toast('Письмо отправлено повторно на ' + address + '.', 'success', { icon: 'mail' });
+  }
+
+  function handleConfirmChangeEmail() {
+    el.emailInput.value = state.authEmail || state.cloudEmail || '';
+    clearFieldError(el.emailInput, el.emailError);
+    clearFieldError(el.emailPasswordInput, el.emailPasswordError);
+    state.authMode = 'signin';
+    goToAuthStep('email');
+    toast('Измените e-mail или войдите с паролем.', 'info', { icon: 'user' });
+  }
+
+  function collapsePasswordForm() {
+    if (el.passwordForm) el.passwordForm.hidden = true;
+    if (el.profilePasswordToggle) {
+      el.profilePasswordToggle.setAttribute('aria-expanded', 'false');
+      el.profilePasswordToggle.textContent = 'Задать пароль для быстрого входа';
+    }
+    [el.newPasswordInput, el.repeatPasswordInput].forEach(function (input) {
+      if (!input) return;
+      input.value = '';
+      input.classList.remove('is-invalid');
+      input.setAttribute('aria-invalid', 'false');
+    });
+    [el.newPasswordError, el.repeatPasswordError].forEach(function (node) {
+      if (!node) return;
+      node.hidden = true;
+      node.textContent = '';
+    });
+  }
+
+  function togglePasswordForm() {
+    if (!el.passwordForm) return;
+    var open = el.passwordForm.hidden;
+    el.passwordForm.hidden = !open;
+    if (el.profilePasswordToggle) {
+      el.profilePasswordToggle.setAttribute('aria-expanded', String(open));
+      el.profilePasswordToggle.textContent = open ? 'Скрыть форму пароля' : 'Задать пароль для быстрого входа';
+    }
+    if (open) {
+      clearFieldError(el.newPasswordInput, el.newPasswordError);
+      clearFieldError(el.repeatPasswordInput, el.repeatPasswordError);
+      window.requestAnimationFrame(function () {
+        if (el.newPasswordInput) el.newPasswordInput.focus();
+      });
+    } else {
+      collapsePasswordForm();
+    }
+  }
+
+  async function handlePasswordSubmit(event) {
+    event.preventDefault();
+    var password = el.newPasswordInput ? el.newPasswordInput.value : '';
+    var repeat = el.repeatPasswordInput ? el.repeatPasswordInput.value : '';
+
+    clearFieldError(el.newPasswordInput, el.newPasswordError);
+    clearFieldError(el.repeatPasswordInput, el.repeatPasswordError);
+
+    if (password.length < 8) {
+      setFieldError(el.newPasswordInput, el.newPasswordError, 'Пароль должен содержать минимум 8 символов.');
+      return;
+    }
+    if (password !== repeat) {
+      setFieldError(el.repeatPasswordInput, el.repeatPasswordError, 'Пароли не совпадают.');
+      return;
+    }
+    if (!cloudEnabled()) {
+      setFieldError(el.newPasswordInput, el.newPasswordError, 'Смена пароля недоступна: Supabase не настроен.');
+      return;
+    }
+
+    setBusy(el.savePasswordBtn, true);
+    var result = await CLOUD.updatePassword(password);
+    setBusy(el.savePasswordBtn, false);
+
+    if (!result.ok) {
+      setFieldError(el.newPasswordInput, el.newPasswordError, result.message || 'Не удалось сохранить пароль. Попробуйте ещё раз.');
+      return;
+    }
+
+    collapsePasswordForm();
+    toast('Пароль сохранён. Теперь можно входить по e-mail и паролю.', 'success', { icon: 'lock' });
   }
 
   async function handleCodeSubmit(event) {
@@ -1858,9 +2087,11 @@
   function handleChangeEmail() {
     el.emailInput.value = state.authEmail || '';
     clearFieldError(el.emailInput, el.emailError);
+    clearFieldError(el.emailPasswordInput, el.emailPasswordError);
     clearFieldError(el.codeInput, el.codeError);
+    state.authMode = 'signin';
     goToAuthStep('email');
-    toast('Введите e-mail и запросите новый код.', 'info', { icon: 'user' });
+    toast('Введите e-mail и пароль или запросите новую ссылку.', 'info', { icon: 'user' });
   }
 
   function handleGuestChoice() {
@@ -2105,18 +2336,120 @@
 
   /* ------------------------------------------------------------- predictor */
 
+  var driverPickerCache = null;
+
+  function driverPickers() {
+    if (!driverPickerCache) {
+      driverPickerCache = [
+        { position: 'p1', label: 'Победитель', root: el.p1Picker, trigger: el.p1Trigger, panel: el.p1Panel, valueEl: el.p1TriggerValue, input: el.p1Select },
+        { position: 'p2', label: 'Второе место', root: el.p2Picker, trigger: el.p2Trigger, panel: el.p2Panel, valueEl: el.p2TriggerValue, input: el.p2Select },
+        { position: 'p3', label: 'Третье место', root: el.p3Picker, trigger: el.p3Trigger, panel: el.p3Panel, valueEl: el.p3TriggerValue, input: el.p3Select }
+      ];
+    }
+    return driverPickerCache;
+  }
+
+  function pickerOpen(picker) {
+    return Boolean(picker && picker.panel && picker.panel.hidden === false);
+  }
+
+  function closeDriverPicker(picker, focusTrigger) {
+    if (!picker) return;
+    picker.panel.hidden = true;
+    picker.root.classList.remove('is-open');
+    picker.trigger.setAttribute('aria-expanded', 'false');
+    var card = picker.root.closest('.predictor-card');
+    if (card) card.classList.remove('is-dropdown-open');
+    if (focusTrigger) picker.trigger.focus();
+  }
+
+  function closeAllDriverPickers(except) {
+    driverPickers().forEach(function (picker) {
+      if (picker !== except && pickerOpen(picker)) closeDriverPicker(picker, false);
+    });
+  }
+
   function buildDriverOptions() {
     var groups = DATA.teams.map(function (team) {
       var drivers = DATA.drivers.filter(function (driver) { return driver.teamId === team.id; });
       if (!drivers.length) return '';
-      return '<optgroup label="' + esc(team.name) + '">' + drivers.map(function (driver) {
-        return '<option value="' + driver.id + '">#' + driver.number + ' ' + esc(driverName(driver)) + '</option>';
-      }).join('') + '</optgroup>';
+
+      var options = drivers.map(function (driver) {
+        return '' +
+          '<button class="driver-option" type="button" role="option" aria-selected="false" data-driver-id="' + esc(driver.id) + '" style="--driver-color:' + esc(team.accent) + '">' +
+            '<span class="driver-option__bar" aria-hidden="true"></span>' +
+            '<span class="driver-option__number">' + esc(driver.number) + '</span>' +
+            '<span class="driver-option__copy">' +
+              '<strong>' + esc(driverName(driver)) + '</strong>' +
+              '<small>' + esc(driver.code) + '</small>' +
+            '</span>' +
+            '<span class="driver-option__check" aria-hidden="true">' + icon('check') + '</span>' +
+          '</button>';
+      }).join('');
+
+      return '' +
+        '<div class="driver-select__group" role="group" aria-label="' + esc(team.name) + '">' +
+          '<p class="driver-select__group-label" aria-hidden="true"><i style="background:' + esc(team.accent) + '"></i>' + esc(team.name) + '</p>' +
+          options +
+        '</div>';
     }).join('');
 
-    [el.p1Select, el.p2Select, el.p3Select].forEach(function (select) {
-      select.innerHTML = '<option value="">Выберите пилота</option>' + groups;
+    driverPickers().forEach(function (picker) {
+      picker.panel.innerHTML = groups;
     });
+  }
+
+  function renderDriverPickerValue(picker, driverId) {
+    var driver = getDriver(driverId);
+    picker.input.value = driver ? driver.id : '';
+
+    $all('[data-driver-id]', picker.panel).forEach(function (option) {
+      var selected = Boolean(driver) && option.dataset.driverId === driver.id;
+      option.classList.toggle('is-selected', selected);
+      option.setAttribute('aria-selected', String(selected));
+    });
+
+    if (!driver) {
+      picker.root.classList.remove('has-value');
+      picker.valueEl.innerHTML = '<span class="driver-select__placeholder">Выберите пилота</span>';
+      return;
+    }
+
+    var team = getTeam(driver.teamId);
+    picker.root.classList.add('has-value');
+    picker.valueEl.innerHTML = '' +
+      '<span class="driver-select__driver">' +
+        '<i class="driver-select__bar" aria-hidden="true" style="background:' + esc(team.accent) + '"></i>' +
+        '<span class="driver-select__number">' + esc(driver.number) + '</span>' +
+        '<span class="driver-select__name">' + esc(driverName(driver)) + '</span>' +
+        '<span class="driver-select__team">' + esc(team.name) + '</span>' +
+      '</span>';
+  }
+
+  function openDriverPicker(picker, focusOption) {
+    closeAllDriverPickers(picker);
+    picker.panel.hidden = false;
+    picker.root.classList.add('is-open');
+    picker.trigger.setAttribute('aria-expanded', 'true');
+    var card = picker.root.closest('.predictor-card');
+    if (card) card.classList.add('is-dropdown-open');
+
+    if (focusOption) {
+      var selected = picker.panel.querySelector('[data-driver-id][aria-selected="true"]');
+      var target = selected || picker.panel.querySelector('[data-driver-id]');
+      if (target) target.focus();
+    }
+  }
+
+  function toggleDriverPicker(picker) {
+    if (pickerOpen(picker)) closeDriverPicker(picker, true);
+    else openDriverPicker(picker, true);
+  }
+
+  function selectDriverOption(picker, driverId) {
+    renderDriverPickerValue(picker, driverId);
+    updatePredictionHint();
+    closeDriverPicker(picker, true);
   }
 
   function predictionValues() {
@@ -2132,9 +2465,9 @@
     Object.keys(values).forEach(function (key) {
       if (values[key]) counts[values[key]] = (counts[values[key]] || 0) + 1;
     });
-    [el.p1Select, el.p2Select, el.p3Select].forEach(function (select) {
-      select.classList.remove('is-invalid');
-      if (select.value && counts[select.value] > 1) select.classList.add('is-invalid');
+    driverPickers().forEach(function (picker) {
+      picker.root.classList.remove('is-invalid');
+      if (picker.input.value && counts[picker.input.value] > 1) picker.root.classList.add('is-invalid');
     });
   }
 
@@ -2144,8 +2477,8 @@
     var unique = selected.filter(function (value, index, list) { return list.indexOf(value) === index; });
 
     el.predictionHint.classList.remove('is-error', 'is-ready');
-    [el.p1Select, el.p2Select, el.p3Select].forEach(function (select) {
-      select.classList.remove('is-invalid');
+    driverPickers().forEach(function (picker) {
+      picker.root.classList.remove('is-invalid');
     });
 
     if (selected.length < 3) {
@@ -2195,9 +2528,10 @@
   }
 
   function fillPredictionSelects(prediction) {
-    el.p1Select.value = prediction ? prediction.p1 : '';
-    el.p2Select.value = prediction ? prediction.p2 : '';
-    el.p3Select.value = prediction ? prediction.p3 : '';
+    closeAllDriverPickers();
+    driverPickers().forEach(function (picker) {
+      renderDriverPickerValue(picker, prediction ? prediction[picker.position] : '');
+    });
     updatePredictionHint();
   }
 
@@ -2210,6 +2544,8 @@
     el.predictionFormWrap.hidden = !showForm;
     el.predictionLocked.hidden = !(locked && !prediction);
     el.savedPrediction.hidden = !prediction || showForm;
+
+    if (!showForm) closeAllDriverPickers();
 
     if (showForm) {
       if (prediction && editing) {
@@ -2241,8 +2577,8 @@
       updatePredictionHint();
       el.predictionHint.classList.add('is-error');
       el.predictionHint.textContent = 'Заполните все три позиции.';
-      var empty = [el.p1Select, el.p2Select, el.p3Select].filter(function (select) { return !select.value; })[0];
-      if (empty) empty.focus();
+      var empty = driverPickers().filter(function (picker) { return !picker.input.value; })[0];
+      if (empty) empty.trigger.focus();
       toast('Прогноз не сохранён: заполните все три позиции.', 'error', { icon: 'warning' });
       return;
     }
@@ -2273,7 +2609,7 @@
     state.predictionEditing = true;
     renderPrediction();
     window.setTimeout(function () {
-      el.p1Select.focus();
+      el.p1Trigger.focus();
       el.predictionFormWrap.scrollIntoView({ behavior: motionBehavior(), block: 'nearest' });
     }, 30);
   }
@@ -2384,6 +2720,18 @@
     el.p1Select = $('#p1Select');
     el.p2Select = $('#p2Select');
     el.p3Select = $('#p3Select');
+    el.p1Picker = $('#p1Picker');
+    el.p2Picker = $('#p2Picker');
+    el.p3Picker = $('#p3Picker');
+    el.p1Trigger = $('#p1Trigger');
+    el.p2Trigger = $('#p2Trigger');
+    el.p3Trigger = $('#p3Trigger');
+    el.p1TriggerValue = $('#p1TriggerValue');
+    el.p2TriggerValue = $('#p2TriggerValue');
+    el.p3TriggerValue = $('#p3TriggerValue');
+    el.p1Panel = $('#p1Panel');
+    el.p2Panel = $('#p2Panel');
+    el.p3Panel = $('#p3Panel');
     el.predictionHint = $('#predictionHint');
     el.predictionLocked = $('#predictionLocked');
     el.savedPrediction = $('#savedPrediction');
@@ -2408,9 +2756,20 @@
     el.emailStep = $('#emailStep');
     el.emailForm = $('#emailForm');
     el.emailInput = $('#emailInput');
+    el.emailHint = $('#emailHint');
     el.emailError = $('#emailError');
     el.emailSubmitBtn = $('#emailSubmitBtn');
     el.emailGuestBtn = $('#emailGuestBtn');
+    el.emailPasswordInput = $('#emailPasswordInput');
+    el.emailPasswordHint = $('#emailPasswordHint');
+    el.emailPasswordError = $('#emailPasswordError');
+    el.emailModeHint = $('#emailModeHint');
+    el.magicLinkBtn = $('#magicLinkBtn');
+    el.authModeButtons = $all('[data-auth-mode]', el.emailStep);
+    el.confirmStep = $('#confirmStep');
+    el.confirmEmail = $('#confirmEmail');
+    el.resendConfirmBtn = $('#resendConfirmBtn');
+    el.confirmChangeEmailBtn = $('#confirmChangeEmailBtn');
     el.codeStep = $('#codeStep');
     el.codeForm = $('#codeForm');
     el.codeInput = $('#codeInput');
@@ -2434,6 +2793,15 @@
     el.teamGrid = $('#teamGrid');
     el.skipProfileBtn = $('#skipProfileBtn');
     el.saveProfileBtn = $('#saveProfileBtn');
+    el.profilePasswordBlock = $('#profilePasswordBlock');
+    el.profilePasswordToggle = $('#profilePasswordToggle');
+    el.passwordForm = $('#passwordForm');
+    el.newPasswordInput = $('#newPasswordInput');
+    el.newPasswordError = $('#newPasswordError');
+    el.repeatPasswordInput = $('#repeatPasswordInput');
+    el.repeatPasswordError = $('#repeatPasswordError');
+    el.savePasswordBtn = $('#savePasswordBtn');
+    el.cancelPasswordBtn = $('#cancelPasswordBtn');
 
     el.storageWarning = $('#storageWarning');
     el.toastRegion = $('#toastRegion');
@@ -2488,18 +2856,48 @@
     }
 
     el.welcomeEmailBtn.addEventListener('click', function () {
+      state.authMode = 'signin';
       goToAuthStep('email');
     });
 
     el.welcomeGuestBtn.addEventListener('click', handleGuestChoice);
     el.emailGuestBtn.addEventListener('click', handleGuestChoice);
     el.emailForm.addEventListener('submit', handleEmailSubmit);
+    el.magicLinkBtn.addEventListener('click', handleMagicLink);
+    el.authModeButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        state.authMode = button.dataset.authMode === 'signup' ? 'signup' : 'signin';
+        clearFieldError(el.emailInput, el.emailError);
+        clearFieldError(el.emailPasswordInput, el.emailPasswordError);
+        renderAuthMode();
+        renderAuthStep();
+        window.requestAnimationFrame(function () {
+          if (el.emailInput) el.emailInput.focus();
+        });
+      });
+    });
     el.codeForm.addEventListener('submit', handleCodeSubmit);
     el.changeEmailBtn.addEventListener('click', handleChangeEmail);
+    el.resendConfirmBtn.addEventListener('click', handleResendConfirmation);
+    el.confirmChangeEmailBtn.addEventListener('click', handleConfirmChangeEmail);
     el.logoutBtn.addEventListener('click', handleLogout);
 
     el.emailInput.addEventListener('input', function () {
       clearFieldError(el.emailInput, el.emailError);
+    });
+
+    el.emailPasswordInput.addEventListener('input', function () {
+      clearFieldError(el.emailPasswordInput, el.emailPasswordError);
+    });
+
+    el.profilePasswordToggle.addEventListener('click', togglePasswordForm);
+    el.cancelPasswordBtn.addEventListener('click', collapsePasswordForm);
+    el.passwordForm.addEventListener('submit', handlePasswordSubmit);
+    el.newPasswordInput.addEventListener('input', function () {
+      clearFieldError(el.newPasswordInput, el.newPasswordError);
+    });
+    el.repeatPasswordInput.addEventListener('input', function () {
+      clearFieldError(el.repeatPasswordInput, el.repeatPasswordError);
     });
 
     el.codeInput.addEventListener('input', function () {
@@ -2893,8 +3291,73 @@
     });
 
     el.predictionForm.addEventListener('submit', savePrediction);
-    [el.p1Select, el.p2Select, el.p3Select].forEach(function (select) {
-      select.addEventListener('change', updatePredictionHint);
+    driverPickers().forEach(function (picker) {
+      picker.trigger.addEventListener('click', function () {
+        toggleDriverPicker(picker);
+      });
+
+      picker.trigger.addEventListener('keydown', function (event) {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          openDriverPicker(picker, true);
+        } else if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          toggleDriverPicker(picker);
+        } else if (event.key === 'Escape' && pickerOpen(picker)) {
+          event.preventDefault();
+          closeDriverPicker(picker, true);
+        } else if (event.key === 'Tab' && pickerOpen(picker)) {
+          closeDriverPicker(picker, false);
+        }
+      });
+
+      picker.panel.addEventListener('click', function (event) {
+        var option = event.target.closest('[data-driver-id]');
+        if (!option) return;
+        selectDriverOption(picker, option.dataset.driverId);
+      });
+
+      picker.panel.addEventListener('keydown', function (event) {
+        var options = $all('[data-driver-id]', picker.panel);
+        var index = options.indexOf(document.activeElement);
+
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          if (options.length) options[(index + 1) % options.length].focus();
+        } else if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          if (options.length) options[index <= 0 ? options.length - 1 : index - 1].focus();
+        } else if (event.key === 'Home') {
+          event.preventDefault();
+          if (options.length) options[0].focus();
+        } else if (event.key === 'End') {
+          event.preventDefault();
+          if (options.length) options[options.length - 1].focus();
+        } else if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          if (index >= 0) selectDriverOption(picker, options[index].dataset.driverId);
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          closeDriverPicker(picker, true);
+        } else if (event.key === 'Tab') {
+          closeDriverPicker(picker, false);
+        }
+      });
+    });
+
+    document.addEventListener('click', function (event) {
+      driverPickers().forEach(function (picker) {
+        if (pickerOpen(picker) && !picker.root.contains(event.target)) {
+          closeDriverPicker(picker, false);
+        }
+      });
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape') return;
+      driverPickers().forEach(function (picker) {
+        if (pickerOpen(picker)) closeDriverPicker(picker, true);
+      });
     });
 
     el.savedPrediction.addEventListener('click', function (event) {

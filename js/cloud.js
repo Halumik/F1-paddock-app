@@ -1,11 +1,12 @@
 /**
  * F1 Paddock — облачный слой Supabase.
  *
- * Авторизация: только e-mail (Supabase Auth OTP / magic link). После входа
- * приложение читает профиль из public.profiles. Если записи ещё нет,
- * пользователь заполняет @ник, имя и команду, после чего вызывается
- * bootstrap_profile. localStorage остаётся быстрым кэшем и офлайн-хранилищем,
- * а Supabase — источником истины для авторизованного пользователя.
+ * Авторизация: e-mail + пароль (signInWithPassword / signUp) и запасной
+ * вход без пароля (OTP / magic link). После входа приложение читает профиль
+ * из public.profiles. Если записи ещё нет, пользователь заполняет @ник, имя
+ * и команду, после чего вызывается bootstrap_profile. localStorage остаётся
+ * быстрым кэшем и офлайн-хранилищем, а Supabase — источником истины для
+ * авторизованного пользователя.
  *
  * Пока js/config.js пуст или SDK недоступен, слой полностью выключен:
  * приложение работает локально, как раньше.
@@ -837,6 +838,120 @@
     }
   }
 
+  /**
+   * Человекочитаемые ошибки Supabase Auth. Коды ошибок SDK меняются между
+   * версиями, поэтому основной признак — текст сообщения.
+   */
+  function authFailure(error) {
+    setError(error);
+    if (isNetworkError(error)) {
+      return { ok: false, code: 'network', message: 'Нет связи с облаком. Проверьте интернет и попробуйте снова.' };
+    }
+
+    var message = errorMessage(error);
+    if (/invalid login credentials|invalid_credentials/i.test(message)) {
+      return { ok: false, code: 'invalid_credentials', message: 'Неверный e-mail или пароль. Проверьте данные или войдите по ссылке.' };
+    }
+    if (/email not confirmed|email_not_confirmed/i.test(message)) {
+      return { ok: false, code: 'email_not_confirmed', message: 'Почта ещё не подтверждена. Откройте ссылку из письма или запросите подтверждение снова.' };
+    }
+    if (/user already registered|user_already_exists/i.test(message)) {
+      return { ok: false, code: 'user_exists', message: 'Аккаунт с таким e-mail уже существует. Войдите с паролем или по ссылке.' };
+    }
+    if (/password should be at least|weak_password|password.*(characters|symbols)/i.test(message)) {
+      return { ok: false, code: 'weak_password', message: 'Пароль слишком короткий или простой. Используйте не меньше 8 символов.' };
+    }
+    return { ok: false, code: 'auth_error', message: message };
+  }
+
+  async function signInWithPassword(address, password) {
+    if (!isEnabled()) return { ok: true, localOnly: true };
+
+    try {
+      var cloud = ensureClient();
+      if (!cloud) throw new Error('cloud_unavailable');
+      var result = await cloud.auth.signInWithPassword({
+        email: address,
+        password: password
+      });
+      if (result.error) throw result.error;
+
+      var user = result.data && (result.data.user || (result.data.session && result.data.session.user));
+      if (!user) throw new Error('session_missing');
+
+      clearError();
+      return await afterSignIn(user);
+    } catch (error) {
+      return authFailure(error);
+    }
+  }
+
+  async function signUpWithPassword(address, password) {
+    if (!isEnabled()) return { ok: true, localOnly: true };
+
+    try {
+      var cloud = ensureClient();
+      if (!cloud) throw new Error('cloud_unavailable');
+      var result = await cloud.auth.signUp({
+        email: address,
+        password: password,
+        options: { emailRedirectTo: redirectUrl() }
+      });
+      if (result.error) throw result.error;
+
+      var session = result.data && result.data.session;
+      var user = result.data && result.data.user;
+      if (session && (session.user || user)) {
+        clearError();
+        return await afterSignIn(session.user || user);
+      }
+
+      // Подтверждение почты включено: сессии ещё нет, ждём перехода по ссылке.
+      clearError();
+      return { ok: true, needsConfirmation: true, email: address };
+    } catch (error) {
+      return authFailure(error);
+    }
+  }
+
+  async function resendConfirmation(address) {
+    if (!isEnabled()) return { ok: true, localOnly: true };
+
+    try {
+      var cloud = ensureClient();
+      if (!cloud) throw new Error('cloud_unavailable');
+      var result = await cloud.auth.resend({
+        type: 'signup',
+        email: address,
+        options: { emailRedirectTo: redirectUrl() }
+      });
+      if (result.error) throw result.error;
+      clearError();
+      return { ok: true, email: address };
+    } catch (error) {
+      return authFailure(error);
+    }
+  }
+
+  async function updatePassword(password) {
+    if (!isEnabled()) return { ok: true, localOnly: true };
+    if (!sessionUser) {
+      return { ok: false, code: 'no_session', message: 'Сессия не найдена. Войдите заново и повторите.' };
+    }
+
+    try {
+      var cloud = ensureClient();
+      if (!cloud) throw new Error('cloud_unavailable');
+      var result = await cloud.auth.updateUser({ password: password });
+      if (result.error) throw result.error;
+      clearError();
+      emit('session');
+      return { ok: true };
+    } catch (error) {
+      return authFailure(error);
+    }
+  }
+
   async function verifyEmailCode(address, token) {
     if (!isEnabled()) return { ok: true, localOnly: true };
 
@@ -969,6 +1084,10 @@
     onChange: onChange,
     sendEmailCode: sendEmailCode,
     verifyEmailCode: verifyEmailCode,
+    signInWithPassword: signInWithPassword,
+    signUpWithPassword: signUpWithPassword,
+    resendConfirmation: resendConfirmation,
+    updatePassword: updatePassword,
     checkHandle: checkHandle,
     bootstrapProfile: bootstrapProfile,
     signOut: signOut,

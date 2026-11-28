@@ -2,7 +2,7 @@
 
 **Документ описывает фактическую реализацию, а не план.**  
 Составлен по коду `index.html`, `js/data.js`, `js/tracks.js`, `js/storage.js`, `js/config.js`, `js/cloud.js`, `js/app.js`. Номера строк указаны на момент написания и могут смещаться при правках.  
-**Актуализировано:** 26 ноября 2026 — вход по e-mail через Supabase Auth, облачная синхронизация, очередь `f1_outbox`, ключ сессии `f1_auth` и очистка приватных данных при выходе.
+**Актуализировано:** 28 ноября 2026 — вход и регистрация по e-mail и паролю, magic link как запасной способ, установка пароля в профиле, кастомный выбор пилотов, облачная синхронизация, очередь `f1_outbox`, ключ сессии `f1_auth` и очистка приватных данных при выходе.
 
 ---
 
@@ -28,14 +28,14 @@
 
 | Файл | Содержимое | Ключевые точки |
 |---|---|---|
-| `index.html` | Разметка экрана, SVG-спрайт иконок, статические дефолты (Сан-Паулу), два inline-скрипта, подключение JS | тема до отрисовки с учётом системы — в `<head>`; гидратация профиля и состояния входа до отрисовки — после шапки; баннер `#storageWarning`; переключатель статуса; форма прогноза; модалка профиля с шагами `welcome/email/code/profile`; подключение скриптов |
+| `index.html` | Разметка экрана, SVG-спрайт иконок, статические дефолты (Сан-Паулу), два inline-скрипта, подключение JS | тема до отрисовки с учётом системы — в `<head>`; гидратация профиля и состояния входа до отрисовки — после шапки; баннер `#storageWarning`; переключатель статуса; форма прогноза с кастомными `driver-select`; модалка профиля с шагами `welcome/email/confirm/code/profile`, вкладками «Вход / Регистрация» и формой пароля; подключение скриптов |
 | `css/styles.css` | Оформление, тёмная и светлая темы, адаптив, стили компонентов | токены тем; фильтр схем трасс в светлой теме; `.btn--accent` — сплошной акцент; `.auth-stepper`, `.auth-code-input`, `.auth-account__email` |
 | `js/data.js` | `window.F1_DATA`: 23 этапа, 22 пилота, 11 команд, результаты, дефолтные друзья и отметки; `window.F1_API_URL`, `window.F1_API_TIMEOUT_MS` | `RACES`; `F1_DATA`; `defaultSessionStates`; `defaultFriends`; API-константы |
 | `js/tracks.js` | `window.F1_TRACKS`: по `race.slug` — картинка, названия поворотов, примечание | 15–259 |
 | `js/storage.js` | Слой хранения: ключи, чтение/запись, нормализация, миграции, memory-fallback, outbox, `window.F1Store` | `KEYS`; `DATA_KEYS`; `AUTH_KEY`; alias старого id; проба хранилища; IO; валидаторы и нормализаторы; сидинг; `init`; публичный API, включая `saveEmailAuth`, `logoutProfile`, `isSignedIn`, `applyCloudSnapshot`, `markDirty`, `clearOutbox` |
 | `js/config.js` | `window.F1_SUPABASE = { url, anonKey, enabled }`; пример — `js/config.example.js` | не коммитить секреты; `anonKey` публичный, доступ ограничивает RLS |
 | `js/vendor/supabase-js.js` | Локальная сборка Supabase JS | без CDN и внешних шрифтов |
-| `js/cloud.js` | Облачный слой: Supabase Auth (OTP/magic link), профиль, pull/push, outbox, фоновый flush, `window.F1Cloud` | `isEnabled`; `init`; `sendEmailCode`/`verifyEmailCode`; `checkHandle`/`bootstrapProfile`; `signOut`; `pullAll`/`pushAll`/`flushOutbox` |
+| `js/cloud.js` | Облачный слой: Supabase Auth (пароль, OTP/magic link, подтверждение почты, смена пароля), профиль, pull/push, outbox, фоновый flush, `window.F1Cloud` | `isEnabled`; `init`; `signInWithPassword`/`signUpWithPassword`/`sendEmailCode`/`verifyEmailCode`/`resendConfirmation`/`updatePassword`; `checkHandle`/`bootstrapProfile`; `signOut`; `pullAll`/`pushAll`/`flushOutbox` |
 | `js/app.js` | Всё состояние и поведение: `state`, рендер, обработчики, вход, `.ics`, API-проба, тосты | `state`; справочные индексы; `renderTheme`/`initSystemThemeListener`; `renderCloudStatus`; `renderAuthStep`; `handleEmailSubmit`/`handleCodeSubmit`/`handleLogout`; `init` |
 | `assets/tracks/*.webp` | 23 схемы трасс | — |
 
@@ -277,7 +277,7 @@ config.js ──► cloud.js (Auth + PostgREST; выключен без url/anon
 
 `js/cloud.js` включается только если в `js/config.js` заданы `url` (http/https), `anonKey` (≥ 20 символов), `enabled !== false` и загружен `window.supabase`. Иначе `isEnabled()` возвращает `false`, `init()` сразу помечает слой готовым, а все методы входа возвращают `{ ok: true, localOnly: true }`.
 
-- **Auth:** `signInWithOtp({ email, options: { emailRedirectTo } })` отправляет код и magic link; `verifyOtp({ email, token, type: 'email' })` подтверждает шестизначный код. SDK хранит сессию в `f1_auth`, `detectSessionInUrl: true` обрабатывает magic link, `flowType: 'pkce'`.
+- **Auth:** `signInWithPassword({ email, password })` — обычный вход; `signUp({ email, password, options: { emailRedirectTo } })` — регистрация. Если в Supabase включено подтверждение почты, `signUp` не возвращает сессию и UI переходит на шаг `confirm`; `resend({ type: 'signup' })` повторяет письмо. `updateUser({ password })` задаёт или меняет пароль уже вошедшего пользователя. Запасной путь — `signInWithOtp({ email, options: { emailRedirectTo } })` отправляет код и magic link, `verifyOtp({ email, token, type: 'email' })` подтверждает шестизначный код. SDK хранит сессию в `f1_auth`, `detectSessionInUrl: true` обрабатывает magic link, `flowType: 'pkce'`. Пароли не сохраняются в приложении.
 - **Профиль:** `fetchProfile()` читает `public.profiles`; если строки нет, `afterSignIn()` эмитит `needs-profile`, и приложение открывает шаг `profile`. `checkHandle()` вызывает RPC `is_handle_available`, `bootstrapProfile()` — RPC `bootstrap_profile`.
 - **Pull:** после входа `pullAll()` параллельно читает `profiles`, `user_status`, `race_session_marks`, `predictions`, `friends`, `user_prefs`, собирает снимок и вызывает `STORE.applyCloudSnapshot()`. Отсутствующие `user_status`/`user_prefs` помечаются dirty и досылаются.
 - **Push:** каждая запись через `STORE.save*()` попадает в `f1_outbox` через `setWriteHook`. `flushOutbox()` отправляет ключи в порядке `profile → status → predictions → sessions → friends → prefs`, чтобы серверный триггер `race_watched` не заблокировал прогноз после отметки гонки. Повтор — через 650 мс после записи, 30 с в фоне и при `online`/`visibilitychange`.
@@ -298,7 +298,7 @@ submit формы #predictionForm ............................ app.js:2204
         │
         ▼
 savePrediction(event) ................................... app.js:1667
-  values = { p1, p2, p3 } — это driver.id из <option value>
+  values = { p1, p2, p3 } — это driver.id из скрытых input кастомных driver-select
         │
         ├─ гонка отмечена просмотренной ──► форма закрывается, info-toast, выход
         ├─ выбрано меньше трёх ──► подсказка + error-toast + фокус, выход
@@ -366,16 +366,17 @@ renderSavedPrediction() ................................. app.js:1613
 
 | Шаг | Место |
 |---|---|
-| Разметка формы | `index.html:424–459` |
-| Списки пилотов по командам | `app.js:1556–1568` |
-| Сбор значений | `app.js:1570–1576` |
-| Подсказки и подсветка дублей | `app.js:1578–1611` |
-| Валидация и сохранение | `app.js:1667–1698` |
-| Публичный API хранилища | `storage.js:371–390` |
-| Валидация записи | `storage.js:223–246` |
-| Нормализация карты | `storage.js:248–268` |
-| Запись в браузер | `storage.js:51–62` |
-| Отрисовка сохранённого | `app.js:1613–1665` |
+| Разметка формы | `index.html`, блок `#predictionForm` |
+| Кастомные списки пилотов | `app.js`, `driverPickers` / `buildDriverOptions` / `renderDriverPickerValue` |
+| Открытие, закрытие и выбор | `app.js`, `openDriverPicker` / `closeDriverPicker` / `selectDriverOption` |
+| Сбор значений | `app.js`, `predictionValues` (скрытые `#p1Select`–`#p3Select`) |
+| Подсказки и подсветка дублей | `app.js`, `updatePredictionHint` / `markDuplicateSelects` |
+| Валидация и сохранение | `app.js`, `savePrediction` |
+| Публичный API хранилища | `storage.js`, `savePrediction`/`clearPrediction` |
+| Валидация записи | `storage.js`, `normalizePredictionEntry` |
+| Нормализация карты | `storage.js`, `normalizePredictions` |
+| Запись в браузер | `storage.js`, `writeRaw` |
+| Отрисовка сохранённого | `app.js`, `renderSavedPrediction` |
 
 ### 7.4. Поток входа по e-mail и синхронизации
 
@@ -388,12 +389,23 @@ openProfileModal('edit' | 'onboarding') ................. app.js
         │
         ▼
 handleEmailSubmit ....................................... app.js
-  normalizeEmail → address
-  ├─ формат неверный ──► field error, шаг не меняется
+  authMode = signin | signup; normalizeEmail → address
+  ├─ e-mail/пароль пустые ──► field error, шаг не меняется
+  ├─ signup и пароль < 8 ──► field error
   ├─ cloudEnabled() === false ──► field error «Supabase не настроен»
-  └─ ок ──► CLOUD.sendEmailCode(address)
-             signInWithOtp + emailRedirectTo
-             шаг code, тост «Код и ссылка отправлены»
+  └─ ок ──► CLOUD.signInWithPassword(address, password)
+             или CLOUD.signUpWithPassword(address, password)
+        │
+        ├─ signup + подтверждение почты включено ──► шаг confirm
+        │     resendConfirmation / «Изменить e-mail»
+        ├─ нет строки в profiles ──► needs-profile, шаг profile
+        └─ профиль есть ──► pullAll + adoptSession
+                            closeProfileModal, тост «Вы вошли»
+        │
+        ▼
+«Войти без пароля по ссылке» ──► handleMagicLink
+  CLOUD.sendEmailCode(address) → signInWithOtp + emailRedirectTo
+  шаг code, тост «Код и ссылка отправлены»
         │
         ▼
 handleCodeSubmit ........................................ app.js
@@ -402,17 +414,18 @@ handleCodeSubmit ........................................ app.js
   └─ CLOUD.verifyEmailCode(email, code) → verifyOtp
         │
         ├─ нет строки в profiles ──► needs-profile, шаг profile
-        │                             (степпер остаётся)
         └─ профиль есть ──► pullAll + adoptSession
                             closeProfileModal, тост «Вы вошли»
         │
         ▼
-profileForm submit (только needs-profile) ............... app.js
+profileForm submit (needs-profile или редактор) ......... app.js
   @ник 5–32 + name 2–24 + team из 11
   CLOUD.checkHandle → is_handle_available
   CLOUD.bootstrapProfile → bootstrap_profile
   STORE.saveEmailAuth(handle)
         │
+        ├─ отдельная форма пароля ──► CLOUD.updatePassword(password)
+        │                             updateUser({ password })
         ▼
 renderProfile(): шапка = имя · команда · @handle
         │
@@ -427,12 +440,54 @@ renderProfile(): шапка = имя · команда · @handle
 
 Особенности реализации:
 
+- Вкладки «Вход / Регистрация» меняют только режим `state.authMode`, текст кнопки и `autocomplete` пароля. Оба режима используют один `#emailForm`; ошибки `invalid_credentials` и `weak_password` выводятся под полем пароля, остальные — под e-mail.
+- `signUpWithPassword` различает два ответа Supabase: сессия пришла сразу → `afterSignIn()`; сессии нет (включено подтверждение почты) → `{ ok: true, needsConfirmation: true }` и шаг `confirm` с адресом и повторной отправкой.
 - Magic link обрабатывает Supabase SDK (`detectSessionInUrl: true`). Событие `SIGNED_IN`/`INITIAL_SESSION` проходит через `afterSignIn()`; если модалка закрыта, показывается тост о входе.
 - Шаг `welcome` показывается только при `onboarded !== true`; позже гостевая кнопка сразу открывает `email`.
-- Степпер (`#authStepper`) виден на шагах `email`, `code` и на шаге `profile` после подтверждения кода. В режиме `edit` для уже авторизованного пользователя он скрыт: это обычный редактор профиля.
+- Степпер (`#authStepper`) виден на шагах `email`, `confirm`, `code` и на шаге `profile` после подтверждения. В режиме `edit` для уже авторизованного пользователя он скрыт: это обычный редактор профиля.
+- Блок «Задать пароль для быстрого входа» показывается только авторизованному пользователю вне шага создания профиля; форма сворачивается при закрытии модалки и после успешного `updatePassword`.
 - `handleCloudChange()` реагирует на `auth`, `needs-profile`, `signed-out`, `pulled`, `error`: перечитывает `STORE`, перерисовывает экран и обновляет облачный чип.
 - При выходе модалка закрывается, шапка возвращается в гостевой вид, акцент последней команды остаётся.
 - Без `js/config.js` или SDK `cloudEnabled()` ложно, `handleEmailSubmit` показывает ошибку, а приложение остаётся локальным. Сетевых вызовов под видом авторизации нет.
+
+### 7.5. Кастомный выбор пилотов
+
+```
+[Пользователь] нажал на trigger P1/P2/P3
+        │
+        ▼
+toggleDriverPicker(picker) .............................. app.js
+  ├─ панель уже открыта ──► closeDriverPicker(picker, true)
+  └─ иначе openDriverPicker(picker, true)
+        │
+        ▼
+openDriverPicker
+  closeAllDriverPickers(except) — одновременно открыт только один
+  panel.hidden = false; root.is-open; aria-expanded="true"
+  .predictor-card.is-dropdown-open — поднимает карточку над соседями
+  фокус на выбранной опции или первой доступной
+        │
+        ▼
+клик по [data-driver-id] / Enter / Space
+        │
+        ▼
+selectDriverOption(picker, driverId)
+  renderDriverPickerValue:
+    • скрытый input.value = driver.id
+    • is-selected + aria-selected на опции
+    • trigger показывает акцент команды, #номер, имя, команду
+  updatePredictionHint — проверка пустых и повторов
+  closeDriverPicker(picker, true) — фокус возвращается на trigger
+        │
+        ▼
+submit #predictionForm → savePrediction → STORE.savePrediction
+  p1/p2/p3 = driver.id; запись и облачная очередь не изменились
+```
+
+- Панель — `role="listbox"`, опции — `button[role="option"]`, trigger — `role="combobox"` с `aria-controls` и `aria-expanded`. Группы команд подписаны через `role="group"` и `aria-label`, декоративные подписи скрыты от скринридера.
+- Закрытие: клик вне `.driver-select`, Escape, выбор опции, повторное нажатие на trigger, переключение этапа или переход к сохранённому прогнозу. При закрытии по Escape фокус возвращается на trigger.
+- `Tab`/`Shift+Tab` закрывают панель и не мешают обычной навигации; стрелки `↑`/`↓`/`Home`/`End` перемещают фокус по опциям.
+- Скрытые `input` сохранены, поэтому `storage.js`, `f1_predictions` и Supabase-схема не требуют миграции. Внешний вид панели не влияет на формат данных.
 
 ---
 
@@ -443,8 +498,9 @@ renderProfile(): шапка = имя · команда · @handle
 | Профиль, имя | 2–24 символа | ошибка в модалке, сохранение блокируется; при чтении — `"Гонщик"` |
 | Профиль, команда | Один из 11 id | при чтении — `ferrari` |
 | Профиль, `@ник` | `@` + 5–32 символа, латиница/цифры/`_`, уникален в облаке | ошибка формы; при чтении ник отбрасывается, профиль гостевой |
-| E-mail | непустой, до 254 символов, формат `name@domain.tld` | ошибка под полем, письмо не отправляется |
-| Код подтверждения | ровно 6 цифр из письма; проверяет Supabase Auth | ошибка под полем, сессия не создаётся |
+| E-mail | непустой, до 254 символов, формат `name@domain.tld` | ошибка под полем, запрос в Supabase не отправляется |
+| Пароль | непустой; при регистрации — не короче 8 символов | ошибка под полем пароля, запрос не отправляется |
+| Подтверждение почты | ссылка или код из письма; проверяет Supabase Auth | ошибка/повторная отправка, сессия не создаётся |
 | Статус | `live`/`recording`/`watched` | при чтении — `recording` |
 | Друг, имя | ≥ 2 символов | ошибка формы |
 | Друг, `tg` | ≥ 3 символов, латиница/цифры/`_`, уникален | ошибка формы |
@@ -497,7 +553,7 @@ renderProfile(): шапка = имя · команда · @handle
 - Spoiler Shield — клиентская защита: разметка подиума создаётся в DOM и при закрытом блоке скрывается визуально, через `inert` и `aria-hidden` (`app.js:947–1019`). Это защита от случайного спойлера, а не граница безопасности.
 - Всё содержимое `localStorage` доступно любому скрипту на этом origin; CSP в проекте не задан. Сессия Supabase лежит в `f1_auth`.
 - Пользовательские строки экранируются через `esc()`; текст тостов ставится через `textContent`; внешние ссылки открываются с `rel="noopener noreferrer"`.
-- Аутентификация делегирована Supabase Auth; пароль не хранится. Доступ к строкам должен ограничиваться RLS-политиками по `auth.uid()`; `anonKey` публичный и не является секретом. `service_role` в браузере не используется.
+- Аутентификация делегирована Supabase Auth: пароли передаются только в `signInWithPassword`/`signUp`/`updateUser` и не сохраняются в приложении или `localStorage`. Доступ к строкам должен ограничиваться RLS-политиками по `auth.uid()`; `anonKey` публичный и не является секретом. `service_role` в браузере не используется.
 - Клиентская проверка ника (`checkHandle`) — UX-подсказка; окончательную уникальность обеспечивает ограничение в БД/RPC `bootstrap_profile`.
 - Системная тема — только `prefers-color-scheme`; при `theme: null` приложение следует ОС, ручной выбор хранится в `f1_prefs`.
 
