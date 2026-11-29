@@ -25,6 +25,48 @@ python -m http.server 5173
 
 Можно открыть `index.html` напрямую (`start index.html`), но API-запрос может быть заблокирован браузером — сработает локальный fallback. Для полноценной проверки используйте локальный сервер.
 
+## Автотесты
+
+Smoke-тесты гоняют настоящий браузер через Playwright: вход по e-mail, выбор трёх разных пилотов в предикторе, сохранение прогноза и его восстановление после перезагрузки, а также отказ при неверном пароле.
+
+```powershell
+py -m pip install -r requirements.txt
+py -m playwright install chromium
+py -m http.server 5173 --bind 127.0.0.1
+```
+
+В отдельном окне:
+
+```powershell
+$env:APP_URL = "http://127.0.0.1:5173"
+$env:SMOKE_TEST_EMAIL = "smoke@example.com"
+$env:SMOKE_TEST_PASSWORD = "пароль-от-8-символов"
+py -m pytest -q
+```
+
+| Переменная | Назначение |
+|---|---|
+| `APP_URL` | адрес приложения, по умолчанию `http://127.0.0.1:5173` |
+| `SMOKE_TEST_EMAIL` | e-mail тестового аккаунта Supabase |
+| `SMOKE_TEST_PASSWORD` | пароль тестового аккаунта |
+
+Креды читаются из переменных окружения; если в корне проекта есть `.env`, значения подхватываются и оттуда. Без `SMOKE_TEST_EMAIL`/`SMOKE_TEST_PASSWORD` тесты пропускаются (`pytest.skip`), поэтому прогон работает и без облака. Тестовый аккаунт должен существовать в Supabase заранее.
+
+## Деплой на GitHub Pages
+
+`.github/workflows/deploy.yml` запускается при push в `main` и вручную (`workflow_dispatch`): генерирует `js/config.js` из секретов, поднимает локальный сервер, прогоняет `pytest` и только после успешных тестов публикует статику — `actions/configure-pages` → `actions/upload-pages-artifact` → `actions/deploy-pages`.
+
+Секреты репозитория (Settings → Secrets and variables → Actions):
+
+| Секрет | Назначение |
+|---|---|
+| `SUPABASE_URL` | Project URL из Supabase → Project Settings → API |
+| `SUPABASE_ANON_KEY` | публичный anon-ключ (не `service_role`) |
+| `SMOKE_TEST_EMAIL` | e-mail тестового аккаунта для smoke-тестов |
+| `SMOKE_TEST_PASSWORD` | пароль тестового аккаунта для smoke-тестов |
+
+Все четыре секрета обязательны: если хотя бы один не задан, пайплайн падает на старте с понятным списком. В опубликованной версии `js/config.js` собран из `SUPABASE_URL` и `SUPABASE_ANON_KEY` — без них сайт работает в локальном режиме, и вход по e-mail недоступен. Для Pages в настройках репозитория выберите Source: **GitHub Actions**.
+
 ## Что нового в v1.4
 
 - **Вход по e-mail через Supabase Auth:** вход и регистрация по e-mail и паролю, а также запасной вход по magic link или шестизначному коду из письма. Если в Supabase включено подтверждение почты, после регистрации показывается шаг «Проверьте почту».

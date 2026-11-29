@@ -2,7 +2,7 @@
 
 **Документ описывает фактическую реализацию, а не план.**  
 Составлен по коду `index.html`, `js/data.js`, `js/tracks.js`, `js/storage.js`, `js/config.js`, `js/cloud.js`, `js/app.js`. Номера строк указаны на момент написания и могут смещаться при правках.  
-**Актуализировано:** 28 ноября 2026 — вход и регистрация по e-mail и паролю, magic link как запасной способ, установка пароля в профиле, кастомный выбор пилотов, облачная синхронизация, очередь `f1_outbox`, ключ сессии `f1_auth` и очистка приватных данных при выходе.
+**Актуализировано:** 29 ноября 2026 — вход и регистрация по e-mail и паролю, magic link как запасной способ, установка пароля в профиле, кастомный выбор пилотов, облачная синхронизация, очередь `f1_outbox`, ключ сессии `f1_auth` и очистка приватных данных при выходе; добавлены smoke-тесты на pytest + Playwright и деплой на GitHub Pages.
 
 ---
 
@@ -38,6 +38,9 @@
 | `js/cloud.js` | Облачный слой: Supabase Auth (пароль, OTP/magic link, подтверждение почты, смена пароля), профиль, pull/push, outbox, фоновый flush, `window.F1Cloud` | `isEnabled`; `init`; `signInWithPassword`/`signUpWithPassword`/`sendEmailCode`/`verifyEmailCode`/`resendConfirmation`/`updatePassword`; `checkHandle`/`bootstrapProfile`; `signOut`; `pullAll`/`pushAll`/`flushOutbox` |
 | `js/app.js` | Всё состояние и поведение: `state`, рендер, обработчики, вход, `.ics`, API-проба и догрузка финишных протоколов, тосты | `state`; справочные индексы; `renderTheme`/`initSystemThemeListener`; `renderCloudStatus`; `renderAuthStep`; `handleEmailSubmit`/`handleCodeSubmit`/`handleLogout`; `init` |
 | `assets/tracks/*.webp` | 23 схемы трасс | — |
+| `tests/test_smoke.py` | Smoke-тесты: pytest + `playwright.sync_api` | вход по e-mail; выбор трёх пилотов в предикторе и сохранение прогноза после перезагрузки; отказ при неверном пароле |
+| `.github/workflows/deploy.yml` | CI: генерация `js/config.js` из секретов, прогон тестов, публикация статики на GitHub Pages | `actions/configure-pages` → `actions/upload-pages-artifact` → `actions/deploy-pages` |
+| `requirements.txt` | Зависимости автотестов | `pytest`, `playwright` |
 
 ### 2.2. Слои и направление зависимостей
 
@@ -560,10 +563,33 @@ submit #predictionForm → savePrediction → STORE.savePrediction
 
 ### Поддерживаемость
 
-- Нет сборки, линтера и автотестов; проверка ручная.
+- Нет сборки и линтера. Ручная проверка в браузере дополнена smoke-тестами на `pytest` + `playwright` (§10).
 - `js/app.js` — один IIFE примерно на 2,6 тыс. строк: состояние, вход, рендер и обработчики в одном файле, полная перерисовка блоков через `innerHTML`.
 - Состояние дублируется: `state` в памяти и те же данные в `localStorage`; истина — хранилище, `state` обновляется после каждой записи.
 - Нет полифиллов: используются `AbortController`, `Intl`, `TextEncoder`, `inert` (последний — с fallback), современный CSS.
+
+---
+
+## 10. Автотесты и деплой
+
+### 10.1. Smoke-тесты
+
+`tests/test_smoke.py` — pytest + `playwright.sync_api`, браузер Chromium (`playwright install chromium`). Тесты бьют по живому приложению, поднятому на `http://127.0.0.1:5173`.
+
+| Тест | Сценарий |
+|---|---|
+| `test_login_podium_saved_and_survives_reload` | открыть сайт → войти по e-mail и паролю → выбрать трёх разных пилотов в `driver-select` на P1/P2/P3 → дождаться сохранения → `page.reload()` → сравнить пилотов сохранённого подиума |
+| `test_login_with_wrong_password_shows_error` | открыть сайт → вход с неверным паролем → ошибка в `#emailPasswordError`/`#emailError` видна, вход не выполнен (`#profileButton[data-state="guest"]`) |
+
+Конфигурация — переменные окружения `APP_URL` (по умолчанию `http://127.0.0.1:5173`), `SMOKE_TEST_EMAIL`, `SMOKE_TEST_PASSWORD`. Значения подхватываются из локального `.env` в корне проекта: минимальный разбор без `python-dotenv`. Без кредов тесты пропускаются через `pytest.skip` — маркер проверяется на этапе сбора, поэтому браузер не запускается.
+
+Опора на разметку: `#profileButton` → `#profileModal` → `#emailStep` → `#emailInput`, `#emailPasswordInput`, `#emailSubmitBtn`; шаги `#welcomeEmailBtn`, `#profileStep`, `#profileHandleInput`, `#profileNameInput`, `#saveProfileBtn`. Предиктор: `#p1Trigger`–`#p3Trigger`, панели `#p1Panel`–`#p3Panel`, опции `.driver-option[data-driver-id]`, скрытые инпуты `#p1Select`–`#p3Select` (источник истины для `STORE.savePrediction`), подсказка `#predictionHint.is-ready`, кнопка `#savePredictionBtn`, сохранённый подиум — `#savedPrediction` с `.tag--success` и `.saved-podium__driver strong`.
+
+### 10.2. GitHub Actions
+
+`.github/workflows/deploy.yml` — триггеры: push в `main` и `workflow_dispatch`. Шаги: `checkout` → `setup-python` → проверка секретов → генерация `js/config.js` из `SUPABASE_URL` и `SUPABASE_ANON_KEY` (структура как в `js/config.example.js`) → `pip install -r requirements.txt` и `playwright install --with-deps chromium` → фоновый `python -m http.server 5173 --bind 127.0.0.1` → `pytest` → подготовка `_site` (`index.html`, `css/`, `js/`, `assets/`, `.nojekyll`) → `actions/configure-pages` → `actions/upload-pages-artifact` → `actions/deploy-pages`.
+
+Деплой выполняется только после успешных тестов (`if: success()`). Секреты репозитория: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SMOKE_TEST_EMAIL`, `SMOKE_TEST_PASSWORD` — все четыре обязательны, иначе пайплайн падает на старте. `js/config.js` в `.gitignore`, поэтому в публикуемый артефакт попадает только сгенерированная версия.
 
 ---
 

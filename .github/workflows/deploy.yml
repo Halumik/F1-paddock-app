@@ -1,0 +1,148 @@
+name: Tests & Deploy to GitHub Pages
+
+# Smoke-тесты (pytest + Playwright) против локального сервера, затем публикация
+# статики на GitHub Pages. Деплой выполняется только после успешных тестов.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Один деплой за раз: новый push отменяет предыдущий.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  test-and-deploy:
+    name: Smoke tests and Pages deploy
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Check required secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SMOKE_TEST_EMAIL: ${{ secrets.SMOKE_TEST_EMAIL }}
+          SMOKE_TEST_PASSWORD: ${{ secrets.SMOKE_TEST_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$SUPABASE_URL" ] || missing="$missing SUPABASE_URL"
+          [ -n "$SUPABASE_ANON_KEY" ] || missing="$missing SUPABASE_ANON_KEY"
+          [ -n "$SMOKE_TEST_EMAIL" ] || missing="$missing SMOKE_TEST_EMAIL"
+          [ -n "$SMOKE_TEST_PASSWORD" ] || missing="$missing SMOKE_TEST_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Не заданы секреты репозитория:$missing"
+            exit 1
+          fi
+
+      - name: Generate js/config.js from secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import pathlib
+
+          config = {
+              "url": os.environ.get("SUPABASE_URL", ""),
+              "anonKey": os.environ.get("SUPABASE_ANON_KEY", ""),
+              "enabled": True,
+          }
+
+          header = (
+              "/**\n"
+              " * F1 Paddock — конфигурация Supabase, сгенерированная GitHub Actions.\n"
+              " * Значения берутся из секретов репозитория и не попадают в git.\n"
+              " * Структура совпадает с js/config.example.js.\n"
+              " */\n"
+          )
+          body = "window.F1_SUPABASE = " + json.dumps(config, ensure_ascii=False, indent=2) + ";\n"
+
+          target = pathlib.Path("js/config.js")
+          target.parent.mkdir(parents=True, exist_ok=True)
+          target.write_text(header + body, encoding="utf-8")
+          print("js/config.js создан")
+          PY
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
+
+      - name: Start static server
+        run: |
+          nohup python -m http.server 5173 --bind 127.0.0.1 > http-server.log 2>&1 &
+          echo $! > http-server.pid
+
+      - name: Wait for server
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sSf http://127.0.0.1:5173/ > /dev/null; then
+              echo "Сервер поднят"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Сервер не поднялся"
+          cat http-server.log
+          exit 1
+
+      - name: Run smoke tests
+        env:
+          APP_URL: http://127.0.0.1:5173
+          SMOKE_TEST_EMAIL: ${{ secrets.SMOKE_TEST_EMAIL }}
+          SMOKE_TEST_PASSWORD: ${{ secrets.SMOKE_TEST_PASSWORD }}
+        run: pytest -v
+
+      - name: Stop static server
+        if: always()
+        run: |
+          if [ -f http-server.pid ]; then
+            kill "$(cat http-server.pid)" 2>/dev/null || true
+          fi
+
+      - name: Prepare static site
+        if: success()
+        run: |
+          mkdir -p _site
+          cp index.html _site/index.html
+          cp -r css _site/css
+          cp -r js _site/js
+          cp -r assets _site/assets
+          touch _site/.nojekyll
+          test -f _site/js/config.js
+
+      - name: Configure Pages
+        if: success()
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        if: success()
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        if: success()
+        id: deployment
+        uses: actions/deploy-pages@v4

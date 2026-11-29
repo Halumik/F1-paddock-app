@@ -10,6 +10,13 @@ out/
 coverage/
 .cache/
 
+# Автотесты (pytest + playwright)
+.pytest_cache/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
 # Локальное окружение и секреты
 .env
 .env.*

@@ -22,7 +22,19 @@ py -m http.server 5173 --bind 127.0.0.1
 Не открывать `index.html` напрямую для полноценной проверки: API-проба и magic link Supabase привязаны к origin и могут не работать с `file://`.  
 Остановка — `Ctrl+C`. Если `py` нет: `python -m http.server 5173`.
 
-Сборки, `npm install`, линтера и автотестов нет. Проверка — вручную в браузере. Для входа по e-mail и паролю нужен интернет и настроенный `js/config.js`; без них проверяй локальный режим и убедись, что консоль чистая.
+Сборки и `npm install` не нужны. Линтера тоже нет: проверка — вручную в браузере, плюс smoke-тесты на `pytest` + `playwright` в `tests/` (см. «Автотесты»). Для входа по e-mail и паролю нужен интернет и настроенный `js/config.js`; без них проверяй локальный режим и убедись, что консоль чистая.
+
+### Автотесты
+
+`tests/test_smoke.py` — pytest + `playwright.sync_api`. Нужен браузер: `py -m playwright install chromium`. Креды тестового аккаунта берутся из `SMOKE_TEST_EMAIL`/`SMOKE_TEST_PASSWORD` (или локального `.env`); без них тесты пропускаются через `pytest.skip`, браузер не запускается. `APP_URL` по умолчанию `http://127.0.0.1:5173`.
+
+```powershell
+py -m pip install -r requirements.txt
+py -m http.server 5173 --bind 127.0.0.1   # в одном окне
+py -m pytest -q                          # в другом
+```
+
+`.github/workflows/deploy.yml` генерирует `js/config.js` из секретов, гоняет тесты и после их успеха публикует статику на GitHub Pages. Секреты: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SMOKE_TEST_EMAIL`, `SMOKE_TEST_PASSWORD`.
 
 ## Секреты и доступ к файлам
 
@@ -86,6 +98,8 @@ py -m http.server 5173 --bind 127.0.0.1
 Invoke-WebRequest http://127.0.0.1:5173/ -UseBasicParsing | Select-Object StatusCode
 ```
 
+8. Прогнать `py -m pytest -q` (нужен установленный Chromium). Без `SMOKE_TEST_EMAIL`/`SMOKE_TEST_PASSWORD` ожидается `2 skipped`, а не падение.
+
 ## Документы после изменения поведения
 
 | Что изменилось | Обновить |
@@ -100,6 +114,7 @@ Invoke-WebRequest http://127.0.0.1:5173/ -UseBasicParsing | Select-Object Status
 | UI, темы, адаптив, доступность | `DESIGN.md`, `README.md`, скриншоты в `screenshots/` |
 | Новые схемы или источники данных | `CREDITS.md` |
 | Локальное окружение, секреты, `opencode.json`, `.env.example` | `README.md`, `AGENTS.md` |
+| Автотесты, `requirements.txt`, деплой на GitHub Pages, секреты Actions | `README.md`, `AGENTS.md`, `ARCHITECTURE.md` (§2.1, §10) |
 | Границы продукта | `PRD.md`, `README.md` |
 
 Не оставляй документацию противоречащей коду: `ARCHITECTURE.md` описывает факт, а не план.
