@@ -18,7 +18,7 @@
 ## Данные сезона
 
 - Календарь, сессии и официальные подиумы 20 завершённых этапов: [Formula 1 — 2026](https://www.formula1.com/en/racing/2026).
-- API-фолбэк: [Jolpica F1](https://api.jolpica.net/ergast/f1/current.json).
+- API-фолбэк: [Jolpica F1](https://api.jolpi.ca/ergast/f1/current.json) — расписание; финишные протоколы — `https://api.jolpi.ca/ergast/f1/{season}/{round}/results.json`.
 - Названия команд/пилотов и исторические данные: Wikipedia, Formula 1.
 
 ## Приложение

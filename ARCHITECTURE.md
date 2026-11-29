@@ -30,13 +30,13 @@
 |---|---|---|
 | `index.html` | Разметка экрана, SVG-спрайт иконок, статические дефолты (Сан-Паулу), два inline-скрипта, подключение JS | тема до отрисовки с учётом системы — в `<head>`; гидратация профиля и состояния входа до отрисовки — после шапки; баннер `#storageWarning`; переключатель статуса; форма прогноза с кастомными `driver-select`; модалка профиля с шагами `welcome/email/confirm/code/profile`, вкладками «Вход / Регистрация» и формой пароля; подключение скриптов |
 | `css/styles.css` | Оформление, тёмная и светлая темы, адаптив, стили компонентов | токены тем; фильтр схем трасс в светлой теме; `.btn--accent` — сплошной акцент; `.auth-stepper`, `.auth-code-input`, `.auth-account__email` |
-| `js/data.js` | `window.F1_DATA`: 23 этапа, 22 пилота, 11 команд, результаты, дефолтные друзья и отметки; `window.F1_API_URL`, `window.F1_API_TIMEOUT_MS` | `RACES`; `F1_DATA`; `defaultSessionStates`; `defaultFriends`; API-константы |
+| `js/data.js` | `window.F1_DATA`: 23 этапа, 22 пилота, 11 команд, результаты, дефолтные друзья и отметки; `window.F1_API_URL`, `window.F1_API_RESULTS_URL`, `window.F1_API_ROUND_RESULTS_BASE`, `window.F1_API_TIMEOUT_MS` | `RACES`; `F1_DATA`; `defaultSessionStates`; `defaultFriends`; API-константы |
 | `js/tracks.js` | `window.F1_TRACKS`: по `race.slug` — картинка, названия поворотов, примечание | 15–259 |
 | `js/storage.js` | Слой хранения: ключи, чтение/запись, нормализация, миграции, memory-fallback, outbox, `window.F1Store` | `KEYS`; `DATA_KEYS`; `AUTH_KEY`; alias старого id; проба хранилища; IO; валидаторы и нормализаторы; сидинг; `init`; публичный API, включая `saveEmailAuth`, `logoutProfile`, `isSignedIn`, `applyCloudSnapshot`, `markDirty`, `clearOutbox` |
 | `js/config.js` | `window.F1_SUPABASE = { url, anonKey, enabled }`; пример — `js/config.example.js` | не коммитить секреты; `anonKey` публичный, доступ ограничивает RLS |
 | `js/vendor/supabase-js.js` | Локальная сборка Supabase JS | без CDN и внешних шрифтов |
 | `js/cloud.js` | Облачный слой: Supabase Auth (пароль, OTP/magic link, подтверждение почты, смена пароля), профиль, pull/push, outbox, фоновый flush, `window.F1Cloud` | `isEnabled`; `init`; `signInWithPassword`/`signUpWithPassword`/`sendEmailCode`/`verifyEmailCode`/`resendConfirmation`/`updatePassword`; `checkHandle`/`bootstrapProfile`; `signOut`; `pullAll`/`pushAll`/`flushOutbox` |
-| `js/app.js` | Всё состояние и поведение: `state`, рендер, обработчики, вход, `.ics`, API-проба, тосты | `state`; справочные индексы; `renderTheme`/`initSystemThemeListener`; `renderCloudStatus`; `renderAuthStep`; `handleEmailSubmit`/`handleCodeSubmit`/`handleLogout`; `init` |
+| `js/app.js` | Всё состояние и поведение: `state`, рендер, обработчики, вход, `.ics`, API-проба и догрузка финишных протоколов, тосты | `state`; справочные индексы; `renderTheme`/`initSystemThemeListener`; `renderCloudStatus`; `renderAuthStep`; `handleEmailSubmit`/`handleCodeSubmit`/`handleLogout`; `init` |
 | `assets/tracks/*.webp` | 23 схемы трасс | — |
 
 ### 2.2. Слои и направление зависимостей
@@ -70,7 +70,7 @@ config.js ──► cloud.js (Auth + PostgREST; выключен без url/anon
 6. выбор этапа: сохранённый или вычисленный по дате;
 7. серия `render*()`, включая `renderTheme()`, `renderProfile()` и `renderCloudStatus()`;
 8. подписка обработчиков и `initSystemThemeListener()` — пока `theme === null`, смена системной темы сразу перерисовывает `data-theme`;
-9. фоновая проба Jolpica;
+9. фоновая проба Jolpica: расписание, общий запрос результатов и поэтапная догрузка финишных протоколов для прошедших гонок без локального подиума;
 10. `CLOUD.onChange(handleCloudChange)` и `CLOUD.init()`: проверка сессии Supabase, pull профиля и данных, запуск фонового flush;
 11. через 550 мс — onboarding-модалка (`welcome`), если `onboarded !== true` и облако не требует заполнить профиль;
 12. интервал 60 с: обновление бейджей сессий, блока итогов и статуса (зависит от текущего времени).
@@ -531,7 +531,8 @@ submit #predictionForm → savePrediction → STORE.savePrediction
 ### Данные
 
 - Справочник — статический снимок. Новые результаты и переносы гонок обновляются только правкой `js/data.js`.
-- API-проба не влияет на расписание и результаты; она читает первый элемент `MRData.RaceTable.Races`, то есть подтверждает сезон/раунд таблицы, а не «текущий раунд» в буквальном смысле.
+- API-проба не влияет на расписание; она читает первый элемент `MRData.RaceTable.Races`, то есть подтверждает сезон/раунд таблицы, а не «текущий раунд» в буквальном смысле.
+- Финишные протоколы догружаются отдельно: общий `/ergast/f1/current/results.json?limit=100` отдаёт максимум 5 гонок за сезон, поэтому каждый прошедший этап без локального подиума опрашивается по кругу `/ergast/f1/{season}/{round}/results.json?limit=100`. Официальные подиумы из `js/data.js` не перезаписываются — API заполняет только `results: null`.
 - Ответ API не кэшируется, офлайн-поведение полностью зависит от локального снимка.
 - Лимит друзей — 40 записей; превышение обрезается молча (`storage.js:220`).
 - Имя профиля обрезается до 24 символов молча (`app.js:1901`).
