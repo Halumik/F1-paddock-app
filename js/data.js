@@ -2092,6 +2092,8 @@
     drivers: DRIVERS
   };
 
-  window.F1_API_URL = 'https://api.jolpica.net/ergast/f1/current.json';
-  window.F1_API_TIMEOUT_MS = 2000;
+  window.F1_API_URL = 'https://api.jolpi.ca/ergast/f1/current.json';
+  window.F1_API_RESULTS_URL = 'https://api.jolpi.ca/ergast/f1/current/results.json?limit=500';
+  window.F1_API_ROUND_RESULTS_BASE = 'https://api.jolpi.ca/ergast/f1';
+  window.F1_API_TIMEOUT_MS = 9000;
 })();

@@ -1350,6 +1350,10 @@
 
   /* ------------------------------------------------------------------ API */
 
+  function apiTimeoutSeconds() {
+    return Math.round((window.F1_API_TIMEOUT_MS || 9000) / 1000);
+  }
+
   function updateSourceUI() {
     var api = state.api;
     var stateName = api.status;
@@ -1368,7 +1372,7 @@
     } else if (stateName === 'fallback') {
       label = 'Локальный кэш';
       title = api.error === 'timeout'
-        ? 'Jolpica API не ответила за 2 секунды — используется локальный снимок'
+        ? 'Jolpica API не ответила за ' + apiTimeoutSeconds() + ' секунд — используется локальный снимок'
         : 'Jolpica API недоступна — используется локальный снимок';
       gpText = 'Локальный кэш · Jolpica недоступна';
     } else if (api.manual) {
@@ -1416,8 +1420,94 @@
     };
   }
 
+  function fetchJson(url) {
+    return fetch(url, {
+      mode: 'cors',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' }
+    })
+      .then(function (response) {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.json();
+      })
+      .catch(function () { return null; });
+  }
+
+  // Гонка считается прошедшей, если её сессия race уже стартовала.
+  function raceAlreadyStarted(race) {
+    var sessions = race.sessions || [];
+    for (var i = 0; i < sessions.length; i++) {
+      if (sessions[i].id !== 'race') continue;
+      var start = Date.parse(sessions[i].start);
+      if (!isNaN(start)) return start < Date.now();
+    }
+    return false;
+  }
+
+  // Базовый endpoint отдаёт максимум 5 гонок за сезон, поэтому протоколы
+  // догружаются по кругу для этапов без локального подиума.
+  function fetchApiResults() {
+    var tasks = [fetchJson(window.F1_API_RESULTS_URL)];
+    var season = DATA.season || '2026';
+    DATA.races.forEach(function (race) {
+      if (race.results && race.results.length) return;
+      if (!raceAlreadyStarted(race)) return;
+      tasks.push(fetchJson(window.F1_API_ROUND_RESULTS_BASE + '/' + season + '/' + race.round + '/results.json?limit=100'));
+    });
+    return Promise.all(tasks).then(function (payloads) {
+      var applied = false;
+      payloads.forEach(function (payload) {
+        if (applyApiResults(payload)) applied = true;
+      });
+      return applied;
+    });
+  }
+
+  function apiDriverId(apiId) {
+    if (!apiId) return null;
+    var raw = String(apiId).toLowerCase();
+    var parts = raw.split('_');
+    var last = parts[parts.length - 1];
+    if (DRIVER_BY_ID[last]) return last;
+    if (DRIVER_BY_ID[raw]) return raw;
+    return null;
+  }
+
+  // Заполняет подиум только у этапов, где его ещё нет: статический снимок
+  // с официальными результатами не перезаписывается.
+  function applyApiResults(payload) {
+    var apiRaces = payload && payload.MRData && payload.MRData.RaceTable && payload.MRData.RaceTable.Races;
+    if (!Array.isArray(apiRaces)) return false;
+    var applied = false;
+    apiRaces.forEach(function (apiRace) {
+      if (!apiRace || !Array.isArray(apiRace.Results) || !apiRace.Results.length) return;
+      var round = Number(apiRace.round);
+      var target = null;
+      for (var i = 0; i < DATA.races.length; i++) {
+        if (DATA.races[i].round === round) { target = DATA.races[i]; break; }
+      }
+      if (!target || (target.results && target.results.length)) return;
+      var podium = [];
+      apiRace.Results.forEach(function (entry) {
+        var id = apiDriverId(entry.Driver && entry.Driver.driverId);
+        if (!id) return;
+        podium.push({
+          position: Number(entry.position),
+          driverId: id,
+          gap: entry.Time && entry.Time.time ? entry.Time.time : ''
+        });
+      });
+      if (podium.length < 3) return;
+      podium.sort(function (a, b) { return a.position - b.position; });
+      target.results = podium.slice(0, 3);
+      target.apiResults = true;
+      applied = true;
+    });
+    return applied;
+  }
+
   function syncApi(manual) {
-    var timeoutMs = window.F1_API_TIMEOUT_MS || 2000;
+    var timeoutMs = window.F1_API_TIMEOUT_MS || 9000;
     abortApiRequest();
 
     var controller = new AbortController();
@@ -1463,7 +1553,7 @@
       } else {
         toast(
           toastKind === 'timeout'
-            ? 'Jolpica не ответила за 2 секунды. Работаем на локальном кэше.'
+            ? 'Jolpica не ответила за ' + apiTimeoutSeconds() + ' секунд. Работаем на локальном кэше.'
             : 'Jolpica недоступна. Работаем на локальном кэше.',
           'warn',
           { icon: 'info' }
@@ -1490,7 +1580,7 @@
       } catch (error) {
         /* ignore */
       }
-    }, timeoutMs + 800);
+    }, timeoutMs + 1000);
 
     fetch(window.F1_API_URL, {
       signal: controller.signal,
@@ -1508,13 +1598,19 @@
           throw new Error('Пустой ответ API');
         }
         var race = races[0];
-        finish({
-          status: 'api',
-          manual: Boolean(manual),
-          season: race.season || DATA.season,
-          round: race.round || currentRace().round,
-          error: null
-        }, 'success');
+        return fetchApiResults().then(function (applied) {
+          if (applied) {
+            renderResults();
+            renderStatus();
+          }
+          finish({
+            status: 'api',
+            manual: Boolean(manual),
+            season: race.season || DATA.season,
+            round: race.round || currentRace().round,
+            error: null
+          }, 'success');
+        });
       })
       .catch(function (error) {
         var timedOut = Boolean(error && error.name === 'AbortError');
