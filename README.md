@@ -73,6 +73,8 @@ python -m http.server 5173
 ### Настройка Supabase
 
 - `js/config.js` содержит `window.F1_SUPABASE = { url, anonKey, enabled }`. Пример — `js/config.example.js`.
+- `.env.example` — шаблон переменных окружения с пустыми значениями (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SMOKE_TEST_EMAIL`, `SMOKE_TEST_PASSWORD`). Сам `.env` и любые `.env*` в `.gitignore`.
+- `js/config.js` и `.env*` — локальные секреты: агент не читает их, не меняет и не выводит значения ключей в ответах. Запрет закреплён в `opencode.json` (`permissions`: `read`/`edit` → `deny`) и в `AGENTS.md`.
 - SDK лежит локально: `js/vendor/supabase-js.js`, без CDN.
 - Если `enabled: false`, `url`/`anonKey` пусты или SDK не загрузился, `js/cloud.js` полностью выключается: приложение работает локально, кнопка входа сообщает, что облако не настроено.
 - В Supabase должны быть таблицы `profiles`, `user_status`, `user_prefs`, `predictions`, `race_session_marks`, `friends` и функции `bootstrap_profile`, `is_handle_available` с RLS по `auth.uid()`. Схема описана в `ARCHITECTURE.md` (§6.6).
@@ -164,7 +166,9 @@ python -m http.server 5173
 ├── screenshots/       # desktop, mobile, results, onboarding-mobile
 ├── ref-desktop-1.png  # десктопный референс
 ├── ref-desktop-2.png  # десктопный референс
+├── .env.example      # шаблон переменных окружения (пустые значения)
 ├── .gitignore
+├── opencode.json     # локальная конфигурация агента (в .gitignore)
 ├── AGENTS.md
 ├── ARCHITECTURE.md
 ├── PRD.md

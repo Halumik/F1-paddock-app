@@ -24,6 +24,9 @@ js/config.js
 .netrc
 secrets.json
 
+# Локальная конфигурация агента
+opencode.json
+
 # Логи
 *.log
 
