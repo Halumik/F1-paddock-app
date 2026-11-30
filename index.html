@@ -409,7 +409,13 @@
           <div class="progress">
             <div class="progress__top">
               <span class="progress__label">Прогресс уикенда</span>
-              <span class="progress__count"><b id="watchedCount">4</b> из <span id="watchedTotal">5</span> сессий</span>
+              <div class="progress__actions">
+                <span class="progress__count"><b id="watchedCount">4</b> из <span id="watchedTotal">5</span> сессий</span>
+                <button class="btn btn--ghost btn--sm progress__mark-all" id="markAllSessionsBtn" type="button" title="Отметить все сессии этапа как просмотренные">
+                  <svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+                  <span>Отметить все</span>
+                </button>
+              </div>
             </div>
             <div class="progress__segments" id="progressBar" role="progressbar" aria-valuemin="0" aria-valuemax="5" aria-valuenow="4" aria-label="Просмотрено сессий уикенда"></div>
             <p class="progress__hint" id="progressHint">Осталась гонка — вы успеваете.</p>
@@ -419,10 +425,7 @@
         </div>
 
         <footer class="gp-card__footer">
-          <span class="gp-source">
-            <span class="gp-source__dot" id="gpSourceDot" aria-hidden="true"></span>
-            <span id="gpSourceText">Локальный снимок расписания</span>
-          </span>
+          <span class="gp-stage" id="gpStageLabel">Сезон 2026 · Этап 20</span>
           <button class="btn btn--ghost btn--sm refresh-btn" id="refreshDataBtn" type="button">
             <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>
             Обновить данные

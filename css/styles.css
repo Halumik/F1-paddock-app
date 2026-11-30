@@ -1532,8 +1532,26 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   gap: 12px;
 }
 .progress__label { color: var(--text-muted); font-size: 11px; font-weight: 550; }
+.progress__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
 .progress__count { color: var(--text-muted); font-size: 11px; }
 .progress__count b { color: var(--accent-text); font-family: var(--font-mono); font-size: 13px; font-weight: 800; }
+.progress__mark-all {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border-color: var(--border);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.progress__mark-all .icon { width: 13px; height: 13px; }
+.progress__mark-all:hover { border-color: var(--border-hover); }
+.progress__mark-all[data-state="clear"] { color: var(--text-muted); }
+.progress__mark-all:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 .progress__segments { display: flex; gap: 5px; margin-top: 9px; }
 .progress__segment {
   flex: 1;
@@ -1716,28 +1734,51 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 
 .podium__row {
   display: grid;
-  grid-template-columns: 26px 4px minmax(0, 1fr) auto;
+  grid-template-columns: 30px 4px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   padding: 7px 0;
   border-bottom: 1px solid var(--white-04);
 }
 .podium__row:last-child { border-bottom: 0; }
+
+/* Редакционный маркер позиции в стиле телеметрии F1: плоская плашка с
+   тонкой рамкой и приглушённым металлическим акцентом — без градиентов
+   и «пластикового» объёма. P1 — шампанское золото, P2 — холодный титан,
+   P3 — матовая бронза. */
 .podium__pos {
-  display: grid;
+  --pos-ink: var(--text-muted);
+  --pos-line: var(--border-strong);
+  --pos-fill: var(--white-04);
+  display: inline-grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--surface-3);
-  color: var(--text);
+  width: 30px;
+  height: 22px;
+  border: 1px solid var(--pos-line);
+  border-radius: 5px;
+  background: var(--pos-fill);
+  color: var(--pos-ink);
   font-family: var(--font-mono);
   font-size: 10.5px;
-  font-weight: 800;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
 }
-.podium__row[data-position="1"] .podium__pos { background: linear-gradient(135deg, #FFE08A, #B8860B); color: #241B05; }
-.podium__row[data-position="2"] .podium__pos { background: linear-gradient(135deg, #E3E8F0, #8C96A6); color: #14171E; }
-.podium__row[data-position="3"] .podium__pos { background: linear-gradient(135deg, #E0AC7E, #91542E); color: #1F120A; }
+.podium__row[data-position="1"] .podium__pos {
+  --pos-ink: #E3C77E;
+  --pos-line: rgba(227, 199, 126, 0.32);
+  --pos-fill: rgba(227, 199, 126, 0.08);
+}
+.podium__row[data-position="2"] .podium__pos {
+  --pos-ink: #B9C1CD;
+  --pos-line: rgba(185, 193, 205, 0.28);
+  --pos-fill: rgba(185, 193, 205, 0.07);
+}
+.podium__row[data-position="3"] .podium__pos {
+  --pos-ink: #C08F63;
+  --pos-line: rgba(192, 143, 99, 0.3);
+  --pos-fill: rgba(192, 143, 99, 0.08);
+}
 .podium__bar { width: 4px; height: 26px; border-radius: 4px; }
 .podium__driver { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .podium__driver strong { font-size: 12.5px; font-weight: 650; }
@@ -1819,25 +1860,14 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   padding-top: 12px;
   border-top: 1px solid var(--border);
 }
-.gp-source {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+.gp-stage {
   color: var(--text-dim);
+  font-family: var(--font-mono);
   font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
   min-width: 0;
 }
-.gp-source__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-dim);
-  flex: none;
-}
-.gp-source__dot[data-state="loading"] { background: var(--shield); animation: pulseDot 1.4s ease-in-out infinite; }
-.gp-source__dot[data-state="api"] { background: var(--live); box-shadow: 0 0 8px rgba(61, 220, 132, 0.6); }
-.gp-source__dot[data-state="fallback"] { background: var(--shield); }
-.gp-source__dot[data-state="offline"] { background: var(--text-dim); }
 .refresh-btn .icon { transition: transform 0.4s var(--ease); }
 .refresh-btn.is-loading .icon { animation: spin 0.9s linear infinite; }
 
@@ -3526,6 +3556,24 @@ html[data-theme="light"] .segmented__btn:hover {
 
 html[data-theme="light"] .results__veil {
   box-shadow: inset 0 0 0 1px rgba(21, 23, 30, 0.05);
+}
+
+/* Металлические маркеры позиции на бумаге: те же шампанское/титан/бронза,
+   но затемнённые, чтобы плашки не «светились» на белом фоне. */
+html[data-theme="light"] .podium__row[data-position="1"] .podium__pos {
+  --pos-ink: #8A6A18;
+  --pos-line: rgba(138, 106, 24, 0.3);
+  --pos-fill: rgba(138, 106, 24, 0.06);
+}
+html[data-theme="light"] .podium__row[data-position="2"] .podium__pos {
+  --pos-ink: #5B6573;
+  --pos-line: rgba(91, 101, 115, 0.28);
+  --pos-fill: rgba(91, 101, 115, 0.05);
+}
+html[data-theme="light"] .podium__row[data-position="3"] .podium__pos {
+  --pos-ink: #8A5B33;
+  --pos-line: rgba(138, 91, 51, 0.3);
+  --pos-fill: rgba(138, 91, 51, 0.06);
 }
 
 @media (max-width: 390px) {

@@ -545,6 +545,7 @@
     el.statDistance.textContent = race.distanceKm.toFixed(1);
     el.resultsNote.textContent = 'Formula 1';
     el.watchedTotal.textContent = race.sessions.length;
+    el.gpStageLabel.textContent = 'Сезон ' + DATA.season + ' · Этап ' + race.round;
     el.sessionList.setAttribute('aria-label', 'Сессии: ' + race.nameRu);
 
     var index = DATA.races.indexOf(race);
@@ -1209,6 +1210,62 @@
     } else {
       el.progressHint.textContent = 'Ещё ' + remaining + ' из ' + total + ' сессий впереди.';
     }
+
+    renderMarkAllButton(count, total);
+  }
+
+  // «Отметить все» работает как переключатель: пока отмечены не все сессии
+  // этапа, кнопка помечает оставшиеся; когда отмечены все — снимает отметки,
+  // чтобы случайный клик можно было быстро откатить.
+  function renderMarkAllButton(count, total) {
+    if (!el.markAllSessionsBtn) return;
+    var allWatched = count === total && total > 0;
+    el.markAllSessionsBtn.innerHTML = (allWatched ? icon('undo') : icon('check')) +
+      '<span>' + (allWatched ? 'Снять отметки' : 'Отметить все') + '</span>';
+    el.markAllSessionsBtn.dataset.state = allWatched ? 'clear' : 'mark';
+    el.markAllSessionsBtn.title = allWatched
+      ? 'Снять отметки со всех сессий этапа'
+      : 'Отметить все сессии этапа как просмотренные';
+    el.markAllSessionsBtn.disabled = total === 0;
+  }
+
+  // Массовая отметка сессий этапа: прогресс, форма прогноза, localStorage
+  // и облачная очередь обновляются тем же путём, что и одиночный чекбокс.
+  function setAllSessionsWatched(watched) {
+    var race = currentRace();
+    var total = race.sessions.length;
+    var watchedMap = ensureRaceSessions(race.id);
+
+    race.sessions.forEach(function (session) {
+      watchedMap[session.id] = watched;
+    });
+    state.sessions = STORE.saveSessions(state.sessions);
+    state.unlockPrompted = false;
+
+    renderSessions();
+    renderProgress();
+    renderResults();
+    renderStatus();
+    renderPrediction();
+
+    if (!watched) {
+      toast('Отметки сессий сняты.', 'info', { icon: 'refresh', duration: 2600 });
+      return;
+    }
+
+    toast('Все ' + total + ' сессий этапа отмечены как просмотренные.', 'success', { icon: 'check' });
+
+    if (state.status.mode === 'recording' && !state.unlockPrompted) {
+      state.unlockPrompted = true;
+      toast('Открыть итоги этапа?', 'info', {
+        icon: 'shield',
+        duration: 8000,
+        action: {
+          label: 'Открыть',
+          onClick: function () { setStatus('watched'); }
+        }
+      });
+    }
   }
 
   function renderResults() {
@@ -1234,7 +1291,7 @@
       var team = getTeam(driver.teamId);
       return '' +
         '<div class="podium__row" data-position="' + entry.position + '">' +
-          '<span class="podium__pos">' + entry.position + '</span>' +
+          '<span class="podium__pos">P' + entry.position + '</span>' +
           '<span class="podium__bar" style="background:linear-gradient(180deg,' + team.accent + ',' + team.accent2 + ')" aria-hidden="true"></span>' +
           '<span class="podium__driver">' +
             '<strong>' + esc(driverName(driver)) + '</strong>' +
@@ -1359,33 +1416,26 @@
     var stateName = api.status;
     var label = 'Синхронизация…';
     var title = 'Проверяем доступность Jolpica API';
-    var gpText = 'Проверяем Jolpica API…';
 
     if (stateName === 'api') {
       label = 'Jolpica API';
       title = 'Источник: Jolpica API · сезон ' + api.season + ', раунд ' + api.round;
-      gpText = 'Jolpica API · сезон ' + api.season + ', раунд ' + api.round;
     } else if (stateName === 'offline') {
       label = 'Офлайн';
       title = 'Нет сети — используется встроенный снимок данных';
-      gpText = 'Офлайн-режим · локальный кэш';
     } else if (stateName === 'fallback') {
       label = 'Локальный кэш';
       title = api.error === 'timeout'
         ? 'Jolpica API не ответила за ' + apiTimeoutSeconds() + ' секунд — используется локальный снимок'
         : 'Jolpica API недоступна — используется локальный снимок';
-      gpText = 'Локальный кэш · Jolpica недоступна';
     } else if (api.manual) {
       label = 'Обновление…';
       title = 'Запрашиваем свежие данные у Jolpica API';
-      gpText = 'Обновляем данные…';
     }
 
     el.sourcePill.dataset.state = stateName;
     el.sourceLabel.textContent = label;
     el.sourcePill.title = title;
-    el.gpSourceDot.dataset.state = stateName;
-    el.gpSourceText.textContent = gpText;
   }
 
   var apiRequest = null;
@@ -2792,6 +2842,7 @@
     el.progressHint = $('#progressHint');
     el.watchedCount = $('#watchedCount');
     el.watchedTotal = $('#watchedTotal');
+    el.markAllSessionsBtn = $('#markAllSessionsBtn');
 
     el.resultsPanel = $('#resultsPanel');
     el.resultsBody = $('#resultsBody');
@@ -2799,8 +2850,7 @@
     el.resultsVeilTitle = $('#resultsVeilTitle');
     el.resultsVeilText = $('#resultsVeilText');
     el.revealResultsBtn = $('#revealResultsBtn');
-    el.gpSourceDot = $('#gpSourceDot');
-    el.gpSourceText = $('#gpSourceText');
+    el.gpStageLabel = $('#gpStageLabel');
     el.refreshDataBtn = $('#refreshDataBtn');
 
     el.statusControl = $('#statusControl');
@@ -3279,6 +3329,13 @@
           }
         });
       }
+    });
+
+    el.markAllSessionsBtn.addEventListener('click', function () {
+      var race = currentRace();
+      var total = race.sessions.length;
+      if (total === 0) return;
+      setAllSessionsWatched(watchedCount() !== total);
     });
 
     el.revealResultsBtn.addEventListener('click', function () {
