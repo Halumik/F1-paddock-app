@@ -450,7 +450,7 @@ renderProfile(): шапка = имя · команда · @handle
 - Степпер (`#authStepper`) виден на шагах `email`, `confirm`, `code` и на шаге `profile` после подтверждения. В режиме `edit` для уже авторизованного пользователя он скрыт: это обычный редактор профиля.
 - Блок «Задать пароль для быстрого входа» показывается только авторизованному пользователю вне шага создания профиля; форма сворачивается при закрытии модалки и после успешного `updatePassword`.
 - `handleCloudChange()` реагирует на `auth`, `needs-profile`, `signed-out`, `pulled`, `error`: перечитывает `STORE`, перерисовывает экран и обновляет облачный чип.
-- При выходе модалка закрывается, шапка возвращается в гостевой вид, акцент последней команды остаётся.
+- При выходе модалка закрывается, шапка возвращается в гостевой вид. В локальном режиме `logoutProfile()` сохраняет имя и команду гостевого профиля; в облачном `clearLocalAccount()` очищает приватные ключи (профиль становится гостевым `Гонщик`/`ferrari`), а `f1_prefs` и `f1_selected_race` остаются.
 - Без `js/config.js` или SDK `cloudEnabled()` ложно, `handleEmailSubmit` показывает ошибку, а приложение остаётся локальным. Сетевых вызовов под видом авторизации нет.
 
 ### 7.5. Кастомный выбор пилотов
@@ -584,6 +584,11 @@ submit #predictionForm → savePrediction → STORE.savePrediction
 Конфигурация — переменные окружения `APP_URL` (по умолчанию `http://127.0.0.1:5173`), `SMOKE_TEST_EMAIL`, `SMOKE_TEST_PASSWORD`. Значения подхватываются из локального `.env` в корне проекта: минимальный разбор без `python-dotenv`. Без кредов тесты пропускаются через `pytest.skip` — маркер проверяется на этапе сбора, поэтому браузер не запускается.
 
 Опора на разметку: `#profileButton` → `#profileModal` → `#emailStep` → `#emailInput`, `#emailPasswordInput`, `#emailSubmitBtn`; шаги `#welcomeEmailBtn`, `#profileStep`, `#profileHandleInput`, `#profileNameInput`, `#saveProfileBtn`. Предиктор: `#p1Trigger`–`#p3Trigger`, панели `#p1Panel`–`#p3Panel`, опции `.driver-option[data-driver-id]`, скрытые инпуты `#p1Select`–`#p3Select` (источник истины для `STORE.savePrediction`), подсказка `#predictionHint.is-ready`, кнопка `#savePredictionBtn`, сохранённый подиум — `#savedPrediction` с `.tag--success` и `.saved-podium__driver strong`.
+
+Две особенности, которые ломают смоук-тест наивным кликом:
+
+- Клик по `#p1Trigger`–`#p3Trigger` — это toggle (`toggleDriverPicker` в `js/app.js`): клик по открытой панели закрывает её. Состояние панели нужно проверять **до** клика, иначе второй клик закрывает панель и `wait_for(state="visible")` падает с «locator resolved to hidden `<div hidden=...>`». Панель также перекрывается липкой шапкой (`.site-header`, `position: sticky`, `z-index: 50`) — элемент перед кликом прокручивается в середину окна.
+- Окно онбординга приложение открывает само через ~550 мс после загрузки (`maybeOpenOnboarding` в `js/app.js`): профиль не помечается onboarding'ом после входа, поэтому окно всплывает и после перезагрузки страницы. Его затемнение (`modal__backdrop`) перехватывает клики по форме предиктора — перед работой с предиктором окно нужно закрыть (Escape).
 
 ### 10.2. GitHub Actions
 

@@ -189,26 +189,151 @@ def _fill_profile_step(page: Page) -> bool:
     return True
 
 
+def _dismiss_profile_modal(page: Page) -> None:
+    """Закрывает окно профиля, если оно открыто.
+
+    Затемнение модалки перехватывает клики по форме предиктора, а окно
+    онбординга приложение открывает само через ~550 мс после загрузки
+    страницы — даже для вошедшего пользователя (профиль не помечается
+    onboarding'ом после входа). Поэтому ждём появления окна и гасим его.
+    """
+    for _ in range(3):
+        modal = page.locator("#profileModal")
+        try:
+            modal.wait_for(state="visible", timeout=1500)
+        except PlaywrightTimeoutError:
+            return
+
+        page.keyboard.press("Escape")
+        try:
+            modal.wait_for(state="hidden", timeout=5000)
+            continue
+        except PlaywrightTimeoutError:
+            pass
+
+        backdrop = page.locator("#profileModal [data-close-modal]")
+        if backdrop.count():
+            backdrop.click()
+            modal.wait_for(state="hidden", timeout=5000)
+
+
+def _wait_stable(page: Page, selector: str) -> None:
+    """Ждёт, пока элемент перестанет двигаться.
+
+    Карточка предиктора появляется с анимацией riseIn, поэтому сразу после
+    загрузки (или закрытия модалки) элемент ещё смещается — клик по нему
+    в этот момент считается «нестабильным».
+    """
+    page.evaluate(
+        """(sel) => new Promise((resolve) => {
+          const node = document.querySelector(sel);
+          if (!node) return resolve(null);
+          const read = () => {
+            const rect = node.getBoundingClientRect();
+            return [rect.x, rect.y, rect.width, rect.height].join(',');
+          };
+          const started = Date.now();
+          let last = read();
+          let stable = 0;
+          const tick = () => {
+            const now = read();
+            stable = now === last ? stable + 1 : 0;
+            last = now;
+            if (stable >= 3 || Date.now() - started > 2000) return resolve(null);
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        })""",
+        selector,
+    )
+
+
+def _scroll_to_center(page: Page, selector: str) -> None:
+    """Прокручивает элемент в середину окна.
+
+    Липкая шапка (position: sticky, z-index: 50) перекрывает верхний край
+    окна: без этого клик по триггеру уезжает под шапку.
+    """
+    page.evaluate(
+        """(sel) => {
+          const node = document.querySelector(sel);
+          if (!node) return null;
+          const rect = node.getBoundingClientRect();
+          const top = window.scrollY + rect.top - window.innerHeight / 2;
+          window.scrollTo(0, Math.max(0, top));
+          return null;
+        }""",
+        selector,
+    )
+
+
+def _open_driver_panel(page: Page, position: str) -> None:
+    """Открывает панель кастомного селекта ровно один раз.
+
+    Триггер работает как toggle: клик по открытой панели закрывает её.
+    Поэтому состояние панели проверяется ДО клика — иначе второй клик
+    закрывает панель, и следующий `wait_for(state="visible")` падает с
+    «locator resolved to hidden <div hidden=...>».
+    """
+    panel = page.locator(f"#{position}Panel")
+    trigger = page.locator(f"#{position}Trigger")
+
+    for _ in range(3):
+        if panel.is_visible():
+            return
+        _scroll_to_center(page, f"#{position}Trigger")
+        _wait_stable(page, f"#{position}Trigger")
+        trigger.click()
+        try:
+            panel.wait_for(state="visible", timeout=5000)
+            return
+        except PlaywrightTimeoutError:
+            continue
+
+    panel.wait_for(state="visible", timeout=10000)
+
+
+def _close_driver_panel(page: Page, position: str) -> None:
+    """Закрывает панель селекта, если она открыта."""
+    panel = page.locator(f"#{position}Panel")
+    if not panel.is_visible():
+        return
+
+    page.keyboard.press("Escape")
+    try:
+        panel.wait_for(state="hidden", timeout=5000)
+    except PlaywrightTimeoutError:
+        page.locator(f"#{position}Trigger").click()
+        panel.wait_for(state="hidden", timeout=5000)
+
+
 def _available_driver_ids(page: Page) -> List[str]:
     """Собирает id всех пилотов из раскрытой панели P1."""
-    page.click("#p1Trigger")
+    _open_driver_panel(page, "p1")
     panel = page.locator("#p1Panel")
-    panel.wait_for(state="visible", timeout=10000)
     ids = panel.locator(".driver-option[data-driver-id]").evaluate_all(
         "nodes => nodes.map(node => node.getAttribute('data-driver-id'))"
     )
+    _close_driver_panel(page, "p1")
     return [value for value in ids if value]
 
 
 def _pick_driver(page: Page, position: str, driver_id: str) -> None:
     """Выбирает пилота в кастомном селекте позиции."""
-    page.click(f"#{position}Trigger")
-    panel = page.locator(f"#{position}Panel")
-    panel.wait_for(state="visible", timeout=10000)
+    _open_driver_panel(page, position)
 
+    panel = page.locator(f"#{position}Panel")
     option = panel.locator(f'.driver-option[data-driver-id="{driver_id}"]')
+    option.wait_for(state="visible", timeout=10000)
     option.scroll_into_view_if_needed()
-    option.click()
+    _scroll_to_center(page, f'.driver-option[data-driver-id="{driver_id}"]')
+
+    try:
+        option.click(timeout=10000)
+    except PlaywrightTimeoutError:
+        # Клик перехватил слой (липкая шапка): повторяем через DOM-событие —
+        # обработчик панели делегирует выбор по [data-driver-id].
+        option.evaluate("node => node.click()")
 
     # Скрытый инпут — источник истины для STORE.savePrediction и облачной очереди.
     page.wait_for_function(
@@ -251,6 +376,9 @@ def test_login_podium_saved_and_survives_reload(page: Page) -> None:
         pytest.skip("Прогноз текущего этапа зафиксирован: гонка отмечена просмотренной.")
     page.wait_for_selector("#predictionFormWrap", state="visible", timeout=10000)
 
+    # Окно профиля не должно перехватывать клики по форме предиктора.
+    _dismiss_profile_modal(page)
+
     driver_ids = _available_driver_ids(page)
     assert len(driver_ids) >= 3, "В селекте пилотов меньше трёх вариантов"
 
@@ -265,6 +393,7 @@ def test_login_podium_saved_and_survives_reload(page: Page) -> None:
     for position, driver_id in zip(POSITIONS, chosen):
         assert page.locator(f"#{position}Select").input_value() == driver_id
 
+    _dismiss_profile_modal(page)
     page.click("#savePredictionBtn")
 
     # Индикатор сохранения: блок «зафиксирован» с тремя пилотами.
@@ -282,6 +411,9 @@ def test_login_podium_saved_and_survives_reload(page: Page) -> None:
     assert restored_names == saved_names, "Выбранные пилоты не сохранились после перезагрузки"
 
     # Дополнительно: открыть сохранённый прогноз и сверить скрытые инпуты.
+    # После перезагрузки приложение снова показывает окно онбординга —
+    # его затемнение перехватило бы клик по кнопке «Изменить».
+    _dismiss_profile_modal(page)
     edit_button = page.locator('#savedPrediction [data-prediction-action="edit"]')
     if edit_button.count() and edit_button.is_visible():
         edit_button.click()
