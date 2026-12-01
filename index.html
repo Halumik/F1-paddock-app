@@ -75,6 +75,11 @@
       <path d="M8 4.5h8v4.7a4 4 0 0 1-8 0V4.5Z"/>
       <path d="M8 6H4.8v1.5A3.5 3.5 0 0 0 8.3 11M16 6h3.2v1.5A3.5 3.5 0 0 1 15.7 11M12 13.2V17M8.5 20h7M10 17h4l.7 3H9.3l.7-3Z"/>
     </symbol>
+    <symbol id="i-f1-mark" viewBox="0 0 24 24">
+      <path d="M4.2 19.2 10.6 4.6" stroke-width="2.1"/>
+      <path d="M9.6 19.2 16 4.6" stroke-width="2.1"/>
+      <path d="M15 19.2 19.6 8.6" stroke-width="2.1"/>
+    </symbol>
     <symbol id="i-flag" viewBox="0 0 24 24">
       <path d="M5 21V4M5 4.8c4.2-2.4 9.8 2.4 14 0v8.4c-4.2 2.4-9.8-2.4-14 0"/>
     </symbol>
@@ -142,11 +147,6 @@
       </a>
 
       <div class="site-header__side">
-        <div class="source-pill" id="sourcePill" data-state="loading" title="Проверяем доступность Jolpica API">
-          <span class="source-pill__dot" aria-hidden="true"></span>
-          <span id="sourceLabel">Синхронизация…</span>
-        </div>
-
         <span class="cloud-pill" id="cloudPill" data-state="local" title="Облако не настроено: данные хранятся только в этом браузере">
           <span class="cloud-pill__dot" aria-hidden="true"></span>
           <span class="cloud-pill__label" id="cloudLabel">Локально</span>
@@ -437,32 +437,32 @@
         <section class="card shield-card" aria-labelledby="shieldTitle">
           <div class="card-head">
             <span class="card-head__icon" aria-hidden="true">
-              <svg class="icon"><use href="#i-shield"></use></svg>
+              <svg class="icon"><use href="#i-f1-mark"></use></svg>
             </span>
             <div class="card-head__copy">
               <p class="eyebrow">Spoiler Shield</p>
               <h2 class="card-title" id="shieldTitle">Мой статус уикенда</h2>
             </div>
-            <span class="status-chip" id="shieldBadge" data-mode="recording">🤫 запись</span>
+            <span class="status-chip" id="shieldBadge" data-mode="recording"><i class="status-chip__dot" aria-hidden="true"></i><span id="shieldBadgeLabel">запись</span></span>
           </div>
 
           <div class="segmented" id="statusControl" role="radiogroup" aria-label="Статус просмотра уикенда">
-            <button class="segmented__btn" type="button" role="radio" aria-checked="false" data-mode="live" aria-label="Смотрю Live, спойлеры разрешены">
-              <span class="segmented__emoji" aria-hidden="true">🟢</span>
+            <button class="segmented__btn" type="button" role="radio" aria-checked="false" data-mode="live" aria-label="Смотрю сейчас, спойлеры разрешены">
+              <span class="segmented__emoji" aria-hidden="true">●</span>
               <span class="segmented__label">Live</span>
             </button>
             <button class="segmented__btn" type="button" role="radio" aria-checked="true" data-mode="recording" aria-label="Смотрю в записи, без спойлеров">
-              <span class="segmented__emoji" aria-hidden="true">🟡</span>
+              <span class="segmented__emoji" aria-hidden="true">●</span>
               <span class="segmented__label">Без спойлеров</span>
             </button>
             <button class="segmented__btn" type="button" role="radio" aria-checked="false" data-mode="watched" aria-label="Уже посмотрел, готов к разбору">
-              <span class="segmented__emoji" aria-hidden="true">🏁</span>
+              <span class="segmented__emoji" aria-hidden="true">●</span>
               <span class="segmented__label">Посмотрел</span>
             </button>
           </div>
 
           <div class="shield-detail" id="shieldDetail" data-mode="recording">
-            <span class="shield-detail__emoji" id="shieldDetailEmoji" aria-hidden="true">🤫</span>
+            <span class="shield-detail__emoji" id="shieldDetailEmoji" aria-hidden="true">●</span>
             <div class="shield-detail__copy">
               <h3 id="shieldDetailTitle">Смотрю в записи</h3>
               <p id="shieldDetailText">Результаты этапа скрыты. Друзья видят, что вам нельзя писать о гонке.</p>
@@ -481,7 +481,7 @@
         <section class="card predictor-card" aria-labelledby="predictorTitle">
           <div class="card-head">
             <span class="card-head__icon" aria-hidden="true">
-              <svg class="icon"><use href="#i-trophy"></use></svg>
+              <svg class="icon"><use href="#i-f1-mark"></use></svg>
             </span>
             <div class="card-head__copy">
               <p class="eyebrow">Предиктор</p>
@@ -490,71 +490,73 @@
             <span class="tag tag--ghost" id="predictorRound">R20</span>
           </div>
 
-          <div id="predictionFormWrap">
-            <p class="predictor__intro">Соберите тройку сильнейших. Прогноз останется в браузере и переживёт перезагрузку.</p>
-            <form id="predictionForm" novalidate>
-              <div class="predictor__row">
-                <span class="position-medal" data-position="1" aria-hidden="true">P1</span>
-                <div class="predictor__field">
-                  <span class="field-label" id="p1FieldLabel">Победитель</span>
-                  <div class="driver-select" id="p1Picker" data-position="p1">
-                    <button class="driver-select__trigger" type="button" id="p1Trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="p1Panel" aria-labelledby="p1FieldLabel p1TriggerValue">
-                      <span class="driver-select__value" id="p1TriggerValue">
-                        <span class="driver-select__placeholder">Выберите пилота</span>
-                      </span>
-                      <svg class="driver-select__chevron icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
-                    </button>
-                    <div class="driver-select__panel" id="p1Panel" role="listbox" aria-labelledby="p1FieldLabel" hidden></div>
-                    <input type="hidden" id="p1Select" name="p1" value="">
+          <div class="predictor__states">
+            <div id="predictionFormWrap">
+              <p class="predictor__intro">Соберите тройку сильнейших. Прогноз останется в браузере и переживёт перезагрузку.</p>
+              <form id="predictionForm" novalidate>
+                <div class="predictor__row">
+                  <span class="position-medal" data-position="1" aria-hidden="true">P1</span>
+                  <div class="predictor__field">
+                    <span class="field-label sr-only" id="p1FieldLabel">Победитель</span>
+                    <div class="driver-select" id="p1Picker" data-position="p1">
+                      <button class="driver-select__trigger" type="button" id="p1Trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="p1Panel" aria-labelledby="p1FieldLabel p1TriggerValue">
+                        <span class="driver-select__value" id="p1TriggerValue">
+                          <span class="driver-select__placeholder">Выберите пилота</span>
+                        </span>
+                        <svg class="driver-select__chevron icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
+                      </button>
+                      <div class="driver-select__panel" id="p1Panel" role="listbox" aria-labelledby="p1FieldLabel" hidden></div>
+                      <input type="hidden" id="p1Select" name="p1" value="">
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div class="predictor__row">
-                <span class="position-medal" data-position="2" aria-hidden="true">P2</span>
-                <div class="predictor__field">
-                  <span class="field-label" id="p2FieldLabel">Второе место</span>
-                  <div class="driver-select" id="p2Picker" data-position="p2">
-                    <button class="driver-select__trigger" type="button" id="p2Trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="p2Panel" aria-labelledby="p2FieldLabel p2TriggerValue">
-                      <span class="driver-select__value" id="p2TriggerValue">
-                        <span class="driver-select__placeholder">Выберите пилота</span>
-                      </span>
-                      <svg class="driver-select__chevron icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
-                    </button>
-                    <div class="driver-select__panel" id="p2Panel" role="listbox" aria-labelledby="p2FieldLabel" hidden></div>
-                    <input type="hidden" id="p2Select" name="p2" value="">
+                <div class="predictor__row">
+                  <span class="position-medal" data-position="2" aria-hidden="true">P2</span>
+                  <div class="predictor__field">
+                    <span class="field-label sr-only" id="p2FieldLabel">Второе место</span>
+                    <div class="driver-select" id="p2Picker" data-position="p2">
+                      <button class="driver-select__trigger" type="button" id="p2Trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="p2Panel" aria-labelledby="p2FieldLabel p2TriggerValue">
+                        <span class="driver-select__value" id="p2TriggerValue">
+                          <span class="driver-select__placeholder">Выберите пилота</span>
+                        </span>
+                        <svg class="driver-select__chevron icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
+                      </button>
+                      <div class="driver-select__panel" id="p2Panel" role="listbox" aria-labelledby="p2FieldLabel" hidden></div>
+                      <input type="hidden" id="p2Select" name="p2" value="">
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div class="predictor__row">
-                <span class="position-medal" data-position="3" aria-hidden="true">P3</span>
-                <div class="predictor__field">
-                  <span class="field-label" id="p3FieldLabel">Третье место</span>
-                  <div class="driver-select" id="p3Picker" data-position="p3">
-                    <button class="driver-select__trigger" type="button" id="p3Trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="p3Panel" aria-labelledby="p3FieldLabel p3TriggerValue">
-                      <span class="driver-select__value" id="p3TriggerValue">
-                        <span class="driver-select__placeholder">Выберите пилота</span>
-                      </span>
-                      <svg class="driver-select__chevron icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
-                    </button>
-                    <div class="driver-select__panel" id="p3Panel" role="listbox" aria-labelledby="p3FieldLabel" hidden></div>
-                    <input type="hidden" id="p3Select" name="p3" value="">
+                <div class="predictor__row">
+                  <span class="position-medal" data-position="3" aria-hidden="true">P3</span>
+                  <div class="predictor__field">
+                    <span class="field-label sr-only" id="p3FieldLabel">Третье место</span>
+                    <div class="driver-select" id="p3Picker" data-position="p3">
+                      <button class="driver-select__trigger" type="button" id="p3Trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="p3Panel" aria-labelledby="p3FieldLabel p3TriggerValue">
+                        <span class="driver-select__value" id="p3TriggerValue">
+                          <span class="driver-select__placeholder">Выберите пилота</span>
+                        </span>
+                        <svg class="driver-select__chevron icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
+                      </button>
+                      <div class="driver-select__panel" id="p3Panel" role="listbox" aria-labelledby="p3FieldLabel" hidden></div>
+                      <input type="hidden" id="p3Select" name="p3" value="">
+                    </div>
                   </div>
                 </div>
-              </div>
-              <p class="form-hint" id="predictionHint">Выберите трёх разных пилотов.</p>
-              <button class="btn btn--accent btn--block" id="savePredictionBtn" type="submit">
-                Зафиксировать прогноз
-                <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
-              </button>
-            </form>
-          </div>
+                <p class="form-hint" id="predictionHint">Выберите трёх разных пилотов.</p>
+                <button class="btn btn--accent btn--block" id="savePredictionBtn" type="submit">
+                  Зафиксировать прогноз
+                  <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+                </button>
+              </form>
+            </div>
 
-          <div class="predictor__locked" id="predictionLocked" hidden>
-            <strong>Прогноз зафиксирован</strong>
-            <p>Гонка отмечена просмотренной — изменить прогноз больше нельзя.</p>
-          </div>
+            <div class="predictor__locked" id="predictionLocked" hidden>
+              <strong>Прогноз зафиксирован</strong>
+              <p>Гонка отмечена просмотренной — изменить прогноз больше нельзя.</p>
+            </div>
 
-          <div class="saved-prediction" id="savedPrediction" hidden></div>
+            <div class="saved-prediction" id="savedPrediction" hidden></div>
+          </div>
         </section>
 
         <section class="card results results-card" id="resultsPanel" aria-labelledby="resultsTitle">
@@ -563,10 +565,6 @@
               <p class="eyebrow">Итоги этапа</p>
               <h2 class="results__title" id="resultsTitle">Подиум гонки</h2>
             </div>
-            <span class="tag tag--source">
-              <svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg>
-              <span id="resultsNote">Formula 1</span>
-            </span>
           </div>
 
           <div class="results__body" id="resultsBody"></div>
@@ -628,9 +626,9 @@
             <span class="field-label">Статус</span>
             <span class="select-wrap">
               <select class="input select" id="friendStatus" name="friendStatus">
-                <option value="live">🟢 Смотрит Live</option>
+                <option value="live">🔴 Смотрит сейчас</option>
                 <option value="recording">🟡 Без спойлеров</option>
-                <option value="watched">🏁 Уже посмотрел</option>
+                <option value="watched">🟢 Уже посмотрел</option>
               </select>
               <svg class="select-chevron icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
             </span>
@@ -656,7 +654,7 @@
       </div>
       <div class="footer-meta">
         <span><i class="dot dot--live" aria-hidden="true"></i> localStorage + Supabase</span>
-        <span><svg class="icon" aria-hidden="true"><use href="#i-globe"></use></svg> Jolpica API · fallback</span>
+        <span><svg class="icon" aria-hidden="true"><use href="#i-globe"></use></svg> <span id="footerSourceLabel">Jolpica API · fallback</span></span>
         <span>Сезон 2026</span>
       </div>
       <p class="footer-disclaimer">

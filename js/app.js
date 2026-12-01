@@ -57,18 +57,21 @@
     { value: 'Pacific/Kiritimati', label: 'UTC+14:00', cities: 'Kiritimati, Line Islands' }
   ];
 
+  /* Светофор статуса: красный — идёт эфир, янтарный — запись без
+     спойлеров, зелёный — гонка посмотрена. Индикатор у всех трёх
+     режимов одинаковый, различается только цветом. */
   var STATUS_META = {
     live: {
-      emoji: '🟢',
+      emoji: '●',
       badge: 'live',
       header: 'Live',
-      title: 'Смотрю Live',
+      title: 'Смотрю сейчас',
       text: 'Спойлеры разрешены. Итоги открыты, друзья могут обсуждать гонку.',
       toast: 'Режим Live включён: спойлеры разрешены.',
       tone: 'success'
     },
     recording: {
-      emoji: '🤫',
+      emoji: '●',
       badge: 'запись',
       header: 'Щит',
       title: 'Смотрю в записи',
@@ -77,7 +80,7 @@
       tone: 'warn'
     },
     watched: {
-      emoji: '🏁',
+      emoji: '●',
       badge: 'разбор',
       header: 'Готово',
       title: 'Уже посмотрел',
@@ -543,7 +546,6 @@
     el.statLaps.textContent = race.laps;
     el.statTurns.textContent = race.turns;
     el.statDistance.textContent = race.distanceKm.toFixed(1);
-    el.resultsNote.textContent = 'Formula 1';
     el.watchedTotal.textContent = race.sessions.length;
     el.gpStageLabel.textContent = 'Сезон ' + DATA.season + ' · Этап ' + race.round;
     el.sessionList.setAttribute('aria-label', 'Сессии: ' + race.nameRu);
@@ -1357,7 +1359,9 @@
 
     el.statusControl.dataset.mode = mode;
     el.shieldBadge.dataset.mode = mode;
-    el.shieldBadge.textContent = meta.emoji + ' ' + meta.badge;
+    /* Бейдж собран из двух узлов: точка-сигнал светофора и подпись,
+       поэтому текст обновляем отдельно от индикатора. */
+    if (el.shieldBadgeLabel) el.shieldBadgeLabel.textContent = meta.badge;
     el.shieldBadge.title = 'Текущий статус: ' + meta.title;
     el.headerShield.dataset.mode = mode;
     el.headerShieldText.textContent = meta.header;
@@ -1433,6 +1437,11 @@
       title = 'Запрашиваем свежие данные у Jolpica API';
     }
 
+    /* Капсула источника убрана из шапки, поэтому состояние пробы API
+       показываем в подвале — информация не теряется, а шапка остаётся
+       чистой. */
+    if (el.footerSourceLabel) el.footerSourceLabel.textContent = label;
+    if (!el.sourcePill) return;
     el.sourcePill.dataset.state = stateName;
     el.sourceLabel.textContent = label;
     el.sourcePill.title = title;
@@ -2646,7 +2655,7 @@
       var driver = getDriver(prediction[key]);
       var team = driver ? getTeam(driver.teamId) : getTeam('ferrari');
       return '' +
-        '<div class="saved-podium__row">' +
+        '<div class="saved-podium__row" data-position="' + (index + 1) + '">' +
           '<span class="saved-podium__pos">P' + (index + 1) + '</span>' +
           '<span class="saved-podium__bar" style="background:linear-gradient(180deg,' + team.accent + ',' + team.accent2 + ')" aria-hidden="true"></span>' +
           '<span class="saved-podium__driver">' +
@@ -2775,6 +2784,7 @@
   function cacheElements() {
     el.sourcePill = $('#sourcePill');
     el.sourceLabel = $('#sourceLabel');
+    el.footerSourceLabel = $('#footerSourceLabel');
     el.tzChip = $('#tzChip');
     el.tzLabel = $('#tzLabel');
     el.tzDropdown = $('#tzDropdown');
@@ -2807,7 +2817,6 @@
     el.statLaps = $('#statLaps');
     el.statTurns = $('#statTurns');
     el.statDistance = $('#statDistance');
-    el.resultsNote = $('#resultsNote');
     el.predictorRound = $('#predictorRound');
     el.raceSelectBtn = $('#raceSelectBtn');
     el.raceSelectCC = $('#raceSelectCC');
@@ -2855,6 +2864,7 @@
 
     el.statusControl = $('#statusControl');
     el.shieldBadge = $('#shieldBadge');
+    el.shieldBadgeLabel = $('#shieldBadgeLabel');
     el.shieldDetail = $('#shieldDetail');
     el.shieldDetailEmoji = $('#shieldDetailEmoji');
     el.shieldDetailTitle = $('#shieldDetailTitle');

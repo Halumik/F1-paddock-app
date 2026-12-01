@@ -61,6 +61,26 @@
   --shield-text: #D9BC67;
   --watched-text: #C4CFE2;
 
+  /* Светофор статуса уикенда: красный = идёт эфир, янтарный = без
+     спойлеров, зелёный = гонка посмотрена. Токены отделены от --live и
+     --shield, потому что там «зелёный» означает «всё в порядке». */
+  --tl-red: #FF5757;
+  --tl-red-soft: rgba(255, 87, 87, 0.13);
+  --tl-red-text: #FF8A8A;
+  --tl-red-glow: rgba(255, 87, 87, 0.8);
+  --tl-red-line: rgba(255, 87, 87, 0.32);
+  --tl-red-line-strong: rgba(255, 87, 87, 0.5);
+  --tl-amber: #F5B301;
+  --tl-amber-soft: rgba(245, 179, 1, 0.13);
+  --tl-amber-text: #E8C463;
+  --tl-amber-line: rgba(245, 179, 1, 0.32);
+  --tl-amber-line-strong: rgba(245, 179, 1, 0.5);
+  --tl-green: #3DDC84;
+  --tl-green-soft: rgba(61, 220, 132, 0.12);
+  --tl-green-text: #6FE3A6;
+  --tl-green-line: rgba(61, 220, 132, 0.28);
+  --tl-green-line-strong: rgba(61, 220, 132, 0.46);
+
   /* Semantic surfaces: the dark palette lives here, the light theme swaps
      these tokens only, so component markup and accents stay untouched. */
   --card-grad: linear-gradient(180deg, #1B1F29 0%, #181B24 100%);
@@ -236,6 +256,8 @@ ol, ul { list-style: none; }
 }
 .skip-link:focus { top: 12px; }
 
+/* Надзаголовок карточки: тонкий и воздушный — без жирного «крика»,
+   только разрядка и верхний регистр. */
 .eyebrow {
   display: flex;
   align-items: center;
@@ -243,8 +265,8 @@ ol, ul { list-style: none; }
   margin: 0;
   color: var(--text-dim);
   font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
+  font-weight: 500;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
@@ -344,12 +366,13 @@ ol, ul { list-style: none; }
 .icon-btn--danger:hover { background: var(--danger-soft); color: var(--danger); }
 
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+/* Подпись поля — такой же тонкий надзаголовок, как и у карточек. */
 .field-label {
   display: block;
   color: var(--text-muted);
   font-size: 10.5px;
-  font-weight: 650;
-  letter-spacing: 0.09em;
+  font-weight: 500;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 .field__hint { margin: 7px 0 0; color: var(--text-dim); font-size: 10.5px; }
@@ -541,7 +564,6 @@ select.input optgroup { background: var(--surface); color: var(--text); }
   min-width: 0;
 }
 
-.source-pill,
 .cloud-pill,
 .tz-chip,
 .header-shield,
@@ -561,29 +583,6 @@ select.input optgroup { background: var(--surface); color: var(--text); }
   white-space: nowrap;
   min-width: 0;
 }
-
-.source-pill { max-width: 180px; }
-.source-pill span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.source-pill__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--text-dim);
-  flex: none;
-}
-.source-pill[data-state="loading"] .source-pill__dot {
-  background: var(--shield);
-  animation: pulseDot 1.4s ease-in-out infinite;
-}
-.source-pill[data-state="api"] { color: var(--live); border-color: rgba(61, 220, 132, 0.22); background: var(--live-soft); }
-.source-pill[data-state="api"] .source-pill__dot { background: var(--live); box-shadow: 0 0 8px rgba(61, 220, 132, 0.7); }
-.source-pill[data-state="fallback"] { color: var(--shield-text); border-color: rgba(245, 179, 1, 0.22); background: rgba(245, 179, 1, 0.06); }
-.source-pill[data-state="fallback"] .source-pill__dot { background: var(--shield); }
-.source-pill[data-state="offline"] { color: var(--text-dim); }
-.source-pill[data-state="offline"] .source-pill__dot { background: var(--text-dim); }
 
 /* Cloud status: the same pill rhythm as the API source, but the dot tells
    whether data is local, syncing, synced or offline. */
@@ -732,19 +731,19 @@ select.input optgroup { background: var(--surface); color: var(--text); }
 }
 .header-shield .icon { width: 14px; height: 14px; }
 .header-shield[data-mode="live"] {
-  color: var(--live);
-  border-color: rgba(61, 220, 132, 0.26);
-  background: var(--live-soft);
+  color: var(--tl-red-text);
+  border-color: var(--tl-red-line);
+  background: var(--tl-red-soft);
 }
 .header-shield[data-mode="recording"] {
-  color: var(--shield);
-  border-color: rgba(245, 179, 1, 0.28);
-  background: var(--shield-soft);
+  color: var(--tl-amber-text);
+  border-color: var(--tl-amber-line);
+  background: var(--tl-amber-soft);
 }
 .header-shield[data-mode="watched"] {
-  color: var(--watched-text);
-  border-color: rgba(143, 160, 191, 0.24);
-  background: var(--watched-soft);
+  color: var(--tl-green-text);
+  border-color: var(--tl-green-line);
+  background: var(--tl-green-soft);
 }
 
 /* Theme toggle sits next to the profile chip: sun = switch to light,
@@ -1541,15 +1540,22 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 .progress__count { color: var(--text-muted); font-size: 11px; }
 .progress__count b { color: var(--accent-text); font-family: var(--font-mono); font-size: 13px; font-weight: 800; }
 .progress__mark-all {
-  height: 28px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 11px;
   border-radius: 8px;
-  border-color: var(--border);
+  border: 1px solid var(--border-strong);
+  background: var(--white-06);
+  color: var(--text-muted);
   font-size: 11px;
+  font-weight: 600;
   white-space: nowrap;
 }
 .progress__mark-all .icon { width: 13px; height: 13px; }
-.progress__mark-all:hover { border-color: var(--border-hover); }
+.progress__mark-all:hover {
+  border-color: rgba(var(--accent-rgb), 0.5);
+  background: rgba(var(--accent-rgb), 0.08);
+  color: var(--accent-text);
+}
 .progress__mark-all[data-state="clear"] { color: var(--text-muted); }
 .progress__mark-all:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 .progress__segments { display: flex; gap: 5px; margin-top: 9px; }
@@ -1728,6 +1734,7 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   gap: 12px;
   margin-bottom: 8px;
 }
+.results__head > div { position: relative; }
 .results__title { margin-top: 2px; font-size: 14.5px; font-weight: 700; }
 .results__body { transition: filter 0.3s var(--ease), opacity 0.3s var(--ease); }
 .results.is-masked .results__body { filter: blur(9px); opacity: 0.3; user-select: none; }
@@ -1746,7 +1753,9 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
    тонкой рамкой и приглушённым металлическим акцентом — без градиентов
    и «пластикового» объёма. P1 — шампанское золото, P2 — холодный титан,
    P3 — матовая бронза. */
-.podium__pos {
+.podium__pos,
+.saved-podium__pos,
+.position-medal {
   --pos-ink: var(--text-muted);
   --pos-line: var(--border-strong);
   --pos-fill: var(--white-04);
@@ -1763,18 +1772,25 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.06em;
+  flex: none;
 }
-.podium__row[data-position="1"] .podium__pos {
+.podium__row[data-position="1"] .podium__pos,
+.saved-podium__row[data-position="1"] .saved-podium__pos,
+.position-medal[data-position="1"] {
   --pos-ink: #E3C77E;
   --pos-line: rgba(227, 199, 126, 0.32);
   --pos-fill: rgba(227, 199, 126, 0.08);
 }
-.podium__row[data-position="2"] .podium__pos {
+.podium__row[data-position="2"] .podium__pos,
+.saved-podium__row[data-position="2"] .saved-podium__pos,
+.position-medal[data-position="2"] {
   --pos-ink: #B9C1CD;
   --pos-line: rgba(185, 193, 205, 0.28);
   --pos-fill: rgba(185, 193, 205, 0.07);
 }
-.podium__row[data-position="3"] .podium__pos {
+.podium__row[data-position="3"] .podium__pos,
+.saved-podium__row[data-position="3"] .saved-podium__pos,
+.position-medal[data-position="3"] {
   --pos-ink: #C08F63;
   --pos-line: rgba(192, 143, 99, 0.3);
   --pos-fill: rgba(192, 143, 99, 0.08);
@@ -1868,8 +1884,28 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   letter-spacing: 0.02em;
   min-width: 0;
 }
-.refresh-btn .icon { transition: transform 0.4s var(--ease); }
+/* Компактная микро-кнопка: обновление данных — служебное действие, ему не
+   нужна та же визуальная весома, что и главным кнопкам. */
+.refresh-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 500;
+}
+.refresh-btn .icon { width: 13px; height: 13px; transition: transform 0.4s var(--ease); }
+.refresh-btn:hover { color: var(--text-muted); background: var(--white-06); }
 .refresh-btn.is-loading .icon { animation: spin 0.9s linear infinite; }
+
+/* Скошенные под 45° углы — графический мотив в духе логотипа F1. */
+#savePredictionBtn {
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
+.round-badge,
+#predictorRound {
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
 
 /* 6. Spoiler Shield & predictor ========================================== */
 
@@ -1903,11 +1939,29 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   flex: none;
 }
 .card-head__icon .icon { width: 19px; height: 19px; }
-.card-head__copy { min-width: 0; flex: 1; }
+.card-head__copy { min-width: 0; flex: 1; position: relative; }
 .card-head__copy .eyebrow { font-size: 9.5px; }
+/* Тонкие штрихи автоспорта над надзаголовком карточки — та же графика,
+   что и в шапках разделов. */
+.card-head__copy::before,
+.results__head > div::before,
+.section-head__copy::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 0;
+  width: 44px;
+  height: 2px;
+  background-image: repeating-linear-gradient(115deg, rgba(var(--accent-rgb), 0.75) 0 3px, transparent 3px 8px);
+  pointer-events: none;
+}
 .card-title { margin-top: 1px; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
 
+/* Бейдж статуса в шапке карточки: точка-сигнал светофора + подпись. */
 .status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   flex: none;
   padding: 4px 8px;
   border: 1px solid var(--border);
@@ -1915,13 +1969,23 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   background: var(--white-04);
   color: var(--text-muted);
   font-size: 9.5px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.03em;
   white-space: nowrap;
 }
-.status-chip[data-mode="live"] { color: var(--live); border-color: rgba(61, 220, 132, 0.26); background: var(--live-soft); }
-.status-chip[data-mode="recording"] { color: var(--shield); border-color: rgba(245, 179, 1, 0.28); background: var(--shield-soft); }
-.status-chip[data-mode="watched"] { color: var(--watched-text); border-color: rgba(143, 160, 191, 0.26); background: var(--watched-soft); }
+.status-chip__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.status-chip[data-mode="live"] { color: var(--tl-red-text); border-color: var(--tl-red-line); background: var(--tl-red-soft); }
+.status-chip[data-mode="live"] .status-chip__dot { background: var(--tl-red); box-shadow: 0 0 8px var(--tl-red-glow); }
+.status-chip[data-mode="recording"] { color: var(--tl-amber-text); border-color: var(--tl-amber-line); background: var(--tl-amber-soft); }
+.status-chip[data-mode="recording"] .status-chip__dot { background: var(--tl-amber); box-shadow: 0 0 6px rgba(245, 179, 1, 0.45); }
+.status-chip[data-mode="watched"] { color: var(--tl-green-text); border-color: var(--tl-green-line); background: var(--tl-green-soft); }
+.status-chip[data-mode="watched"] .status-chip__dot { background: var(--tl-green); }
 
 .segmented {
   display: grid;
@@ -1953,25 +2017,40 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
     box-shadow 0.2s var(--ease);
 }
 .segmented__btn:hover { background: var(--white-04); color: var(--text-muted); }
-.segmented__emoji { font-size: 15px; line-height: 1; filter: saturate(0.85); }
+/* Индикатор режима — точка светофора: красная горит в эфире, янтарная
+   означает запись без спойлеров, зелёная — гонка посмотрена. */
+.segmented__emoji {
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text-dim);
+  opacity: 0.55;
+}
 .segmented__label { letter-spacing: 0.01em; }
 
+.segmented__btn[data-mode="live"] .segmented__emoji { color: var(--tl-red); }
+.segmented__btn[data-mode="recording"] .segmented__emoji { color: var(--tl-amber); }
+.segmented__btn[data-mode="watched"] .segmented__emoji { color: var(--tl-green); }
+
 .segmented__btn[data-mode="live"].is-active {
-  background: linear-gradient(180deg, #4CEB92, var(--live-fill));
-  color: var(--live-ink);
-  box-shadow: 0 6px 20px -10px rgba(61, 220, 132, 0.8);
+  background: linear-gradient(180deg, rgba(255, 87, 87, 0.22), rgba(255, 87, 87, 0.08));
+  border-color: var(--tl-red-line-strong);
+  color: var(--tl-red-text);
+  box-shadow: 0 8px 22px -14px rgba(255, 87, 87, 0.9);
 }
 .segmented__btn[data-mode="recording"].is-active {
-  background: linear-gradient(180deg, #FFD24A, var(--shield-fill));
-  color: var(--shield-ink);
-  box-shadow: 0 6px 20px -10px rgba(245, 179, 1, 0.8);
+  background: linear-gradient(180deg, rgba(245, 179, 1, 0.22), rgba(245, 179, 1, 0.08));
+  border-color: var(--tl-amber-line-strong);
+  color: var(--tl-amber-text);
+  box-shadow: 0 8px 22px -14px rgba(245, 179, 1, 0.9);
 }
 .segmented__btn[data-mode="watched"].is-active {
-  background: linear-gradient(180deg, #B7C4DA, var(--watched-fill));
-  color: var(--watched-ink);
-  box-shadow: 0 6px 20px -10px rgba(143, 160, 191, 0.7);
+  background: linear-gradient(180deg, rgba(61, 220, 132, 0.2), rgba(61, 220, 132, 0.07));
+  border-color: var(--tl-green-line-strong);
+  color: var(--tl-green-text);
+  box-shadow: 0 8px 22px -14px rgba(61, 220, 132, 0.85);
 }
-.segmented__btn.is-active .segmented__emoji { filter: none; }
+.segmented__btn.is-active .segmented__emoji { opacity: 1; }
+.segmented__btn[data-mode="live"].is-active .segmented__emoji { text-shadow: 0 0 9px var(--tl-red-glow); }
 
 .shield-detail {
   display: flex;
@@ -1986,21 +2065,24 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   transition: background 0.25s var(--ease), border-color 0.25s var(--ease);
 }
 .shield-detail[data-mode="live"] {
-  border-color: rgba(61, 220, 132, 0.24);
-  border-left-color: var(--live);
-  background: var(--live-soft);
+  border-color: var(--tl-red-line);
+  border-left-color: var(--tl-red);
+  background: var(--tl-red-soft);
 }
 .shield-detail[data-mode="recording"] {
-  border-color: rgba(245, 179, 1, 0.26);
-  border-left-color: var(--shield);
-  background: var(--shield-soft);
+  border-color: var(--tl-amber-line);
+  border-left-color: var(--tl-amber);
+  background: var(--tl-amber-soft);
 }
 .shield-detail[data-mode="watched"] {
-  border-color: rgba(143, 160, 191, 0.22);
-  border-left-color: var(--watched);
-  background: var(--watched-soft);
+  border-color: var(--tl-green-line);
+  border-left-color: var(--tl-green);
+  background: var(--tl-green-soft);
 }
-.shield-detail__emoji { font-size: 20px; line-height: 1.1; flex: none; }
+.shield-detail__emoji { font-size: 14px; line-height: 1.1; flex: none; }
+.shield-detail[data-mode="live"] .shield-detail__emoji { color: var(--tl-red); text-shadow: 0 0 10px var(--tl-red-glow); }
+.shield-detail[data-mode="recording"] .shield-detail__emoji { color: var(--tl-amber); text-shadow: 0 0 8px rgba(245, 179, 1, 0.5); }
+.shield-detail[data-mode="watched"] .shield-detail__emoji { color: var(--tl-green); }
 .shield-detail__copy h3 { font-size: 12.5px; font-weight: 700; line-height: 1.3; }
 .shield-detail__copy p { margin-top: 3px; color: var(--text-muted); font-size: 10.5px; line-height: 1.5; }
 
@@ -2017,9 +2099,21 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 .saved-note .icon { width: 13px; height: 13px; color: var(--live); }
 .saved-time { font-family: var(--font-mono); font-size: 9px; }
 
+/* Три состояния карточки предиктора живут в общем контейнере: одинаковая
+   минимальная высота гарантирует, что карточка не «прыгает» по высоте,
+   когда форма меняется на зафиксированный прогноз. */
+.predictor__states {
+  display: flex;
+  flex-direction: column;
+  min-height: 234px;
+}
+.predictor__states > * { flex: 1 1 auto; }
 .predictor__intro { margin: 12px 0 14px; color: var(--text-muted); font-size: 11px; line-height: 1.5; }
 
 .predictor__locked {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   margin: 12px 0 0;
   padding: 12px 13px;
   border: 1px dashed var(--border-strong);
@@ -2035,25 +2129,16 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 
 .predictor__row {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 9px;
   margin-bottom: 9px;
 }
+/* Плашка позиции в форме — та же плоская метка, что и в блоке «Подиум гонки»:
+   без красной заливки у P1 и без объёмных градиентов. */
 .position-medal {
-  display: grid;
-  place-items: center;
   width: 34px;
-  height: 42px;
-  border-radius: 9px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  flex: none;
+  height: 24px;
 }
-.position-medal[data-position="1"] { background: linear-gradient(180deg, var(--accent-2), var(--accent)); color: var(--accent-ink); }
-.position-medal[data-position="2"] { background: linear-gradient(180deg, #E3E8F0, #8C96A6); color: #14171E; }
-.position-medal[data-position="3"] { background: linear-gradient(180deg, #E0AC7E, #91542E); color: #1F120A; }
 .predictor__field { flex: 1; min-width: 0; }
 .predictor__field .field-label { margin-bottom: 5px; font-size: 9.5px; }
 .predictor__field .input { height: 42px; font-size: 12px; }
@@ -2266,19 +2351,13 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 .saved-podium { display: flex; flex-direction: column; }
 .saved-podium__row {
   display: grid;
-  grid-template-columns: 26px 4px minmax(0, 1fr);
+  grid-template-columns: 30px 4px minmax(0, 1fr);
   align-items: center;
   gap: 9px;
   padding: 6px 0;
   border-bottom: 1px solid var(--white-04);
 }
 .saved-podium__row:last-child { border-bottom: 0; }
-.saved-podium__pos {
-  color: var(--accent-text);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 800;
-}
 .saved-podium__bar { width: 4px; height: 25px; border-radius: 4px; }
 .saved-podium__driver { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .saved-podium__driver strong { font-size: 12px; font-weight: 650; }
@@ -2300,7 +2379,7 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   gap: 24px;
   margin-bottom: 18px;
 }
-.section-head__copy { min-width: 0; }
+.section-head__copy { min-width: 0; position: relative; }
 .section-title {
   display: flex;
   align-items: center;
@@ -2343,9 +2422,9 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   white-space: nowrap;
 }
 .legend__item i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.legend__item[data-mode="live"] { color: var(--live); }
-.legend__item[data-mode="recording"] { color: var(--shield); }
-.legend__item[data-mode="watched"] { color: var(--watched); }
+.legend__item[data-mode="live"] { color: var(--tl-red); }
+.legend__item[data-mode="recording"] { color: var(--tl-amber); }
+.legend__item[data-mode="watched"] { color: var(--tl-green); }
 
 .friends-grid {
   display: grid;
@@ -2374,9 +2453,9 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   height: 3px;
   background: var(--watched);
 }
-.friend-card[data-status="live"]::before { background: var(--live); }
-.friend-card[data-status="recording"]::before { background: var(--shield); }
-.friend-card[data-status="watched"]::before { background: var(--watched); }
+.friend-card[data-status="live"]::before { background: var(--tl-red); }
+.friend-card[data-status="recording"]::before { background: var(--tl-amber); }
+.friend-card[data-status="watched"]::before { background: var(--tl-green); }
 .friend-card[data-status="recording"] {
   border-color: rgba(245, 179, 1, 0.24);
   background: rgba(245, 179, 1, 0.045);
@@ -2431,9 +2510,9 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   white-space: nowrap;
 }
 .friend-badge i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-.friend-badge[data-status="live"] { background: var(--live-soft); color: var(--live); }
-.friend-badge[data-status="recording"] { background: var(--shield-soft); color: var(--shield); }
-.friend-badge[data-status="watched"] { background: var(--watched-soft); color: var(--watched-text); }
+.friend-badge[data-status="live"] { background: var(--tl-red-soft); color: var(--tl-red-text); }
+.friend-badge[data-status="recording"] { background: var(--tl-amber-soft); color: var(--tl-amber-text); }
+.friend-badge[data-status="watched"] { background: var(--tl-green-soft); color: var(--tl-green-text); }
 
 .friend-card__note {
   flex: 1;
@@ -3116,7 +3195,6 @@ body.modal-open { overflow: hidden; }
   .session__track { display: none; }
   .friends-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .friend-form__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .source-pill { max-width: 150px; }
 }
 
 @media (min-width: 901px) and (max-width: 1180px) {
@@ -3155,8 +3233,6 @@ body.modal-open { overflow: hidden; }
 
 @media (max-width: 760px) {
   .site-header__inner { min-height: 66px; gap: 10px; }
-  .source-pill { width: 30px; padding: 0; justify-content: center; }
-  .source-pill span:last-child { display: none; }
   .cloud-pill { width: 30px; padding: 0; justify-content: center; }
   .cloud-pill__label { display: none; }
   .brand__text span { display: none; }
@@ -3287,7 +3363,6 @@ body.modal-open { overflow: hidden; }
   .profile-chip__tg { max-width: 48px; }
   .auth-stepper__label { display: none; }
   .auth-code-input { font-size: 16px; letter-spacing: 0.25em; }
-  .source-pill { display: none; }
   .cloud-pill { display: none; }
   .card-head__icon { width: 34px; height: 34px; border-radius: 9px; }
   .card-title { font-size: 16px; }
@@ -3491,6 +3566,25 @@ html[data-theme="light"] {
   --watched-text: #445066;
   --accent-text: #B00400;
 
+  /* Светофор на бумаге: те же три сигнала, но приглушённые, чтобы плашки
+     не «светились» на белом фоне. */
+  --tl-red: #D6302A;
+  --tl-red-soft: rgba(214, 48, 42, 0.10);
+  --tl-red-text: #B32722;
+  --tl-red-glow: rgba(214, 48, 42, 0.5);
+  --tl-red-line: rgba(214, 48, 42, 0.3);
+  --tl-red-line-strong: rgba(214, 48, 42, 0.46);
+  --tl-amber: #92660A;
+  --tl-amber-soft: rgba(154, 100, 0, 0.12);
+  --tl-amber-text: #7A5400;
+  --tl-amber-line: rgba(154, 100, 0, 0.3);
+  --tl-amber-line-strong: rgba(154, 100, 0, 0.46);
+  --tl-green: #0F7A42;
+  --tl-green-soft: rgba(15, 122, 66, 0.10);
+  --tl-green-text: #0F7A42;
+  --tl-green-line: rgba(15, 122, 66, 0.28);
+  --tl-green-line-strong: rgba(15, 122, 66, 0.44);
+
   --card-grad: linear-gradient(180deg, #FFFFFF 0%, #FDFCFA 100%);
   --dialog-grad: linear-gradient(180deg, #FFFFFF 0%, #FBFAF7 100%);
   --track-bg: #ECEAE4;
@@ -3560,17 +3654,23 @@ html[data-theme="light"] .results__veil {
 
 /* Металлические маркеры позиции на бумаге: те же шампанское/титан/бронза,
    но затемнённые, чтобы плашки не «светились» на белом фоне. */
-html[data-theme="light"] .podium__row[data-position="1"] .podium__pos {
+html[data-theme="light"] .podium__row[data-position="1"] .podium__pos,
+html[data-theme="light"] .saved-podium__row[data-position="1"] .saved-podium__pos,
+html[data-theme="light"] .position-medal[data-position="1"] {
   --pos-ink: #8A6A18;
   --pos-line: rgba(138, 106, 24, 0.3);
   --pos-fill: rgba(138, 106, 24, 0.06);
 }
-html[data-theme="light"] .podium__row[data-position="2"] .podium__pos {
+html[data-theme="light"] .podium__row[data-position="2"] .podium__pos,
+html[data-theme="light"] .saved-podium__row[data-position="2"] .saved-podium__pos,
+html[data-theme="light"] .position-medal[data-position="2"] {
   --pos-ink: #5B6573;
   --pos-line: rgba(91, 101, 115, 0.28);
   --pos-fill: rgba(91, 101, 115, 0.05);
 }
-html[data-theme="light"] .podium__row[data-position="3"] .podium__pos {
+html[data-theme="light"] .podium__row[data-position="3"] .podium__pos,
+html[data-theme="light"] .saved-podium__row[data-position="3"] .saved-podium__pos,
+html[data-theme="light"] .position-medal[data-position="3"] {
   --pos-ink: #8A5B33;
   --pos-line: rgba(138, 91, 51, 0.3);
   --pos-fill: rgba(138, 91, 51, 0.06);
