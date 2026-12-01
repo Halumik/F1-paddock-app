@@ -351,6 +351,21 @@ def _saved_podium_names(page: Page) -> List[str]:
     return page.locator("#savedPrediction .saved-podium__driver strong").all_text_contents()
 
 
+def _unwatch_race(page: Page) -> None:
+    """Снимает отметку «посмотрел» с гонки, чтобы открылся предиктор."""
+    _dismiss_profile_modal(page)
+    race_checkbox = page.locator('#sessionList input[data-session-toggle="race"]')
+    if race_checkbox.count() and race_checkbox.is_checked():
+        race_checkbox.uncheck()
+        page.wait_for_timeout(600)
+        return
+    # Массовая кнопка переключает все сессии этапа: клик снимает отметки.
+    mark_all = page.locator("#markAllSessionsBtn")
+    if mark_all.count() and mark_all.is_visible():
+        mark_all.click()
+        page.wait_for_timeout(600)
+
+
 # --------------------------------------------------------------------------- #
 # Тесты
 # --------------------------------------------------------------------------- #
@@ -372,8 +387,22 @@ def test_login_podium_saved_and_survives_reload(page: Page) -> None:
 
     # Форма предиктора доступна, пока гонка не отмечена просмотренной.
     page.wait_for_selector("#predictionFormWrap", state="attached")
+
+    # Начальная синхронизация с Supabase: отметки и сохранённый прогноз
+    # приезжают из облака с задержкой, до них форма остаётся скрытой.
+    page.wait_for_timeout(2500)
+
+    # Гонка могла остаться отмеченной просмотренной в облаке — снимаем отметку.
     if page.locator("#predictionLocked").is_visible():
-        pytest.skip("Прогноз текущего этапа зафиксирован: гонка отмечена просмотренной.")
+        _unwatch_race(page)
+
+    # У этапа уже может быть сохранённый в облаке прогноз — открываем «Изменить».
+    _dismiss_profile_modal(page)
+    if not page.locator("#predictionFormWrap").is_visible():
+        edit_button = page.locator('#savedPrediction [data-prediction-action="edit"]')
+        if edit_button.count() and edit_button.is_visible():
+            edit_button.click()
+
     page.wait_for_selector("#predictionFormWrap", state="visible", timeout=10000)
 
     # Окно профиля не должно перехватывать клики по форме предиктора.
