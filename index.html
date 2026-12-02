@@ -40,6 +40,10 @@
       <path d="M12 3 19 6v5.1c0 4.4-3 7.7-7 9.2-4-1.5-7-4.8-7-9.2V6l7-3Z"/>
       <path d="M9.2 12.1 11.2 14l3.7-4"/>
     </symbol>
+    <!-- Тонкий минималистичный щит без дополнительных штрихов. -->
+    <symbol id="i-shield-thin" viewBox="0 0 24 24">
+      <path d="M12 3.2 18.6 6v5c0 4.3-2.8 7.5-6.6 8.9-3.8-1.4-6.6-4.6-6.6-8.9V6L12 3.2Z" stroke-width="1.75"/>
+    </symbol>
     <symbol id="i-lock" viewBox="0 0 24 24">
       <rect x="5" y="10.5" width="14" height="10" rx="2.4"/>
       <path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5M12 14.6v2.2"/>
@@ -74,6 +78,11 @@
     <symbol id="i-trophy" viewBox="0 0 24 24">
       <path d="M8 4.5h8v4.7a4 4 0 0 1-8 0V4.5Z"/>
       <path d="M8 6H4.8v1.5A3.5 3.5 0 0 0 8.3 11M16 6h3.2v1.5A3.5 3.5 0 0 1 15.7 11M12 13.2V17M8.5 20h7M10 17h4l.7 3H9.3l.7-3Z"/>
+    </symbol>
+    <!-- Тонкий минималистичный кубок. -->
+    <symbol id="i-trophy-thin" viewBox="0 0 24 24">
+      <path d="M7.8 4.4h8.4v5.2a4.2 4.2 0 0 1-8.4 0V4.4Z" stroke-width="1.75"/>
+      <path d="M7.8 6.3H4.7v1.7a3.5 3.5 0 0 0 3.3 3.4M16.2 6.3h3.1v1.7a3.5 3.5 0 0 1-3.3 3.4M12 13.8v3.4M8.4 20.2h7.2M9.6 17.2h4.8l.6 3h-6l.6-3Z" stroke-width="1.75"/>
     </symbol>
     <symbol id="i-f1-mark" viewBox="0 0 24 24">
       <path d="M4.2 19.2 10.6 4.6" stroke-width="2.1"/>
@@ -437,7 +446,7 @@
         <section class="card shield-card" aria-labelledby="shieldTitle">
           <div class="card-head">
             <span class="card-head__icon" aria-hidden="true">
-              <svg class="icon"><use href="#i-f1-mark"></use></svg>
+              <svg class="icon"><use href="#i-shield-thin"></use></svg>
             </span>
             <div class="card-head__copy">
               <p class="eyebrow">Spoiler Shield</p>
@@ -448,15 +457,15 @@
 
           <div class="segmented" id="statusControl" role="radiogroup" aria-label="Статус просмотра уикенда">
             <button class="segmented__btn" type="button" role="radio" aria-checked="false" data-mode="live" aria-label="Смотрю сейчас, спойлеры разрешены">
-              <span class="segmented__emoji" aria-hidden="true">●</span>
+              <span class="segmented__dot" aria-hidden="true"></span>
               <span class="segmented__label">Live</span>
             </button>
             <button class="segmented__btn" type="button" role="radio" aria-checked="true" data-mode="recording" aria-label="Смотрю в записи, без спойлеров">
-              <span class="segmented__emoji" aria-hidden="true">●</span>
+              <span class="segmented__dot" aria-hidden="true"></span>
               <span class="segmented__label">Без спойлеров</span>
             </button>
             <button class="segmented__btn" type="button" role="radio" aria-checked="false" data-mode="watched" aria-label="Уже посмотрел, готов к разбору">
-              <span class="segmented__emoji" aria-hidden="true">●</span>
+              <span class="segmented__dot" aria-hidden="true"></span>
               <span class="segmented__label">Посмотрел</span>
             </button>
           </div>
@@ -481,7 +490,7 @@
         <section class="card predictor-card" aria-labelledby="predictorTitle">
           <div class="card-head">
             <span class="card-head__icon" aria-hidden="true">
-              <svg class="icon"><use href="#i-f1-mark"></use></svg>
+              <svg class="icon"><use href="#i-trophy-thin"></use></svg>
             </span>
             <div class="card-head__copy">
               <p class="eyebrow">Предиктор</p>
