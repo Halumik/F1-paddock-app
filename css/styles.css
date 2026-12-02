@@ -116,8 +116,14 @@
   --shadow-pop: 0 32px 90px rgba(0, 0, 0, 0.62);
   --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
 
-  --font-sans: "Inter", "SF Pro Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: "Cascadia Mono", "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+  /* Шрифтовая система «Авангардный пит-уолл»:
+     Unbounded — акцидентные заголовки (шрифт широкий, поэтому кегль
+     аккуратный, с отрицательным трекингом и балансировкой переносов),
+     Onest — основной текст, кнопки и селекты,
+     JetBrains Mono — время, отрывы, коды сессий и номера раундов. */
+  --font-display: "Unbounded", "Inter", "SF Pro Display", system-ui, -apple-system, sans-serif;
+  --font-sans: "Onest", "Inter", "SF Pro Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
 
   --shell: 1240px;
 }
@@ -386,6 +392,7 @@ ol, ul { list-style: none; }
   border-radius: 10px;
   background: var(--surface-2);
   color: var(--text);
+  font-family: inherit;
   font-size: 13px;
   transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease), background 0.16s var(--ease);
 }
@@ -955,7 +962,9 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   color: var(--accent-text);
   font-family: var(--font-mono);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
   line-height: 1.2;
 }
 .round-badge span { font-size: 8.5px; font-weight: 600; opacity: 0.65; }
@@ -1197,10 +1206,11 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 
 .gp-title {
   margin-top: 8px;
-  font-size: clamp(31px, 3.7vw, 46px);
-  font-weight: 800;
-  letter-spacing: -0.038em;
-  line-height: 0.98;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.4vw, 32px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.04;
   text-wrap: balance;
 }
 .gp-title-en {
@@ -1479,7 +1489,13 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   justify-content: space-between;
   gap: 12px;
 }
-.sessions__title { font-size: 16px; font-weight: 700; letter-spacing: -0.015em; }
+.sessions__title {
+  font-family: var(--font-display);
+  font-size: clamp(15px, 1.15vw, 17px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
 .sessions__sub {
   display: flex;
   align-items: center;
@@ -1728,7 +1744,7 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   background: var(--card-grad);
   animation: riseIn 0.5s var(--ease) 0.18s both;
 }
-.results-card .results__title { font-size: 17px; letter-spacing: -0.015em; }
+.results-card .results__title { font-size: clamp(15px, 1.2vw, 17px); letter-spacing: -0.02em; }
 .results__head {
   display: flex;
   align-items: flex-start;
@@ -1737,7 +1753,15 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   margin-bottom: 8px;
 }
 .results__head > div { position: relative; }
-.results__title { margin-top: 2px; font-size: 14.5px; font-weight: 700; }
+.results__title {
+  margin-top: 2px;
+  font-family: var(--font-display);
+  font-size: clamp(15px, 1.2vw, 17px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
 .results__body { transition: filter 0.3s var(--ease), opacity 0.3s var(--ease); }
 .results.is-masked .results__body { filter: blur(9px); opacity: 0.3; user-select: none; }
 
@@ -1908,6 +1932,10 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 }
 #predictorRound {
   clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
 }
 
 /* 6. Spoiler Shield & predictor ========================================== */
@@ -1958,7 +1986,22 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   background-image: repeating-linear-gradient(115deg, rgba(var(--accent-rgb), 0.75) 0 3px, transparent 3px 8px);
   pointer-events: none;
 }
-.card-title { margin-top: 1px; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+/* В карточках статуса и предиктора кикер убран, поэтому надзаголовной
+   штриховой линии над заголовком больше нет. */
+.shield-card .card-head__copy::before,
+.predictor-card .card-head__copy::before { display: none; }
+/* Заголовок карточки — Unbounded: широкий шрифт требует аккуратного кегля
+   и отрицательного трекингом, иначе длинные названия вылезают за карточку.
+   text-wrap: balance переносит их двумя ровными строками. */
+.card-title {
+  margin-top: 0;
+  font-family: var(--font-display);
+  font-size: clamp(17px, 1.25vw, 19px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
 
 /* Бейдж статуса в шапке карточки: точка-сигнал светофора + подпись. */
 .status-chip {
@@ -1977,8 +2020,8 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   white-space: nowrap;
 }
 .status-chip__dot {
-  width: 12px;
-  height: 12px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: currentColor;
   flex: none;
@@ -3196,7 +3239,7 @@ body.modal-open { overflow: hidden; }
   /* Ниже 1180 px часовой пояс выбирается нативным select в блоке сессий. */
   .tz-dropdown { display: none; }
   .brand__text strong { font-size: 13px; }
-  .gp-title { font-size: clamp(32px, 4.6vw, 44px); }
+  .gp-title { font-size: clamp(24px, 3.4vw, 36px); }
 }
 
 @media (max-width: 1020px) {
@@ -3318,7 +3361,7 @@ body.modal-open { overflow: hidden; }
   .profile-chip__info strong { max-width: 64px; }
   .profile-chip__account { gap: 6px; }
   .team-tag { font-size: 8.5px; }
-  .gp-title { font-size: clamp(27px, 9vw, 36px); }
+  .gp-title { font-size: clamp(20px, 6.6vw, 28px); }
   .gp-card__topline .tag--ghost { display: none; }
   .gp-circuit { font-size: 10.5px; }
   .gp-stat dd { font-size: 15px; }
@@ -3374,7 +3417,7 @@ body.modal-open { overflow: hidden; }
   .auth-code-input { font-size: 16px; letter-spacing: 0.25em; }
   .cloud-pill { display: none; }
   .card-head__icon { width: 34px; height: 34px; border-radius: 9px; }
-  .card-title { font-size: 16px; }
+  .card-title { font-size: 17px; }
   .segmented__btn { min-height: 54px; font-size: 9px; }
   .segmented__dot { width: 14px; height: 14px; }
   .shield-detail { padding: 10px; }

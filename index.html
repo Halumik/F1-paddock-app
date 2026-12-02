@@ -30,6 +30,12 @@
       }
     })();
   </script>
+  <!-- Шрифтовая система «Авангардный пит-уолл»: Unbounded — заголовки,
+       Onest — основной текст, JetBrains Mono — цифры и технические метки.
+       display=swap: без сети приложение остаётся на системном стеке. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&amp;family=Onest:wght@400;500;600&amp;family=Unbounded:wght@600;700&amp;display=swap&amp;subset=cyrillic,cyrillic-ext,latin,latin-ext">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -449,7 +455,6 @@
               <svg class="icon"><use href="#i-shield-thin"></use></svg>
             </span>
             <div class="card-head__copy">
-              <p class="eyebrow">Spoiler Shield</p>
               <h2 class="card-title" id="shieldTitle">Мой статус уикенда</h2>
             </div>
             <span class="status-chip" id="shieldBadge" data-mode="recording"><i class="status-chip__dot" aria-hidden="true"></i><span id="shieldBadgeLabel">запись</span></span>
@@ -493,7 +498,6 @@
               <svg class="icon"><use href="#i-trophy-thin"></use></svg>
             </span>
             <div class="card-head__copy">
-              <p class="eyebrow">Предиктор</p>
               <h2 class="card-title" id="predictorTitle">Ваш подиум</h2>
             </div>
             <span class="tag tag--ghost" id="predictorRound">R20</span>
