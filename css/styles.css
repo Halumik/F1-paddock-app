@@ -15,6 +15,110 @@
    13. Light theme refinements
    ========================================================================= */
 
+/* 0. Local webfonts ====================================================== */
+
+/* Шрифты лежат локально в assets/fonts/*.woff2 — приложение работает офлайн,
+   без обращений к fonts.googleapis.com. Все три семейства — variable:
+   браузер получает один файл на подмножество и интерполирует начертание
+   внутри диапазона оси wght, поэтому достаточно одного @font-face на
+   подмножество, а не отдельных файлов на каждый вес. */
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("../assets/fonts/jetbrains-mono-cyrillic.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("../assets/fonts/jetbrains-mono-cyrillic-ext.woff2") format("woff2");
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("../assets/fonts/jetbrains-mono-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("../assets/fonts/jetbrains-mono-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Onest";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../assets/fonts/onest-cyrillic.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Onest";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../assets/fonts/onest-cyrillic-ext.woff2") format("woff2");
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: "Onest";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../assets/fonts/onest-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Onest";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../assets/fonts/onest-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Unbounded";
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("../assets/fonts/unbounded-cyrillic.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Unbounded";
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("../assets/fonts/unbounded-cyrillic-ext.woff2") format("woff2");
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: "Unbounded";
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("../assets/fonts/unbounded-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Unbounded";
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("../assets/fonts/unbounded-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 /* 1. Tokens & themes ===================================================== */
 
 :root {
@@ -37,8 +141,8 @@
   --live: #3DDC84;
   --live-soft: rgba(61, 220, 132, 0.12);
   --live-ink: #062B19;
-  --shield: #F5B301;
-  --shield-soft: rgba(245, 179, 1, 0.13);
+  --shield: #FFE600;
+  --shield-soft: rgba(255, 240, 138, 0.1);
   --shield-ink: #2A1E00;
   --watched: #8FA0BF;
   --watched-soft: rgba(143, 160, 191, 0.12);
@@ -56,19 +160,19 @@
   --accent-rgb: 225, 6, 0;
 
   --live-fill: #3DDC84;
-  --shield-fill: #F5B301;
+  --shield-fill: #FFE600;
   --watched-fill: #8FA0BF;
-  --shield-text: #D9BC67;
+  --shield-text: #FFE600;
   --watched-text: #C4CFE2;
 
-  /* Светофор статуса уикенда: красный = идёт эфир, янтарный = без
+  /* Светофор статуса уикенда: красный = идёт эфир, жёлтый = без
      спойлеров, зелёный = гонка посмотрена. Токены отделены от --live и
      --shield, потому что там «зелёный» означает «всё в порядке».
      Формула фонов и рамок одна на все три сигнала: цвет задаёт базовое
      значение, прозрачности — общий набор --tl-*-alpha. Светлая тема
      меняет только базу и прозрачности, поэтому баланс плашек одинаков. */
   --tl-red: #FF5757;
-  --tl-amber: #F5B301;
+  --tl-amber: #FFE600;
   --tl-green: #3DDC84;
 
   --tl-soft-alpha: 13%;
@@ -81,7 +185,7 @@
   /* Текст сигналов — единственные «ручные» значения: их тон зависит от
      контраста с фоном плашки, а не от общей формулы. */
   --tl-red-text: #FF8A8A;
-  --tl-amber-text: #E8C463;
+  --tl-amber-text: #FFE600;
   --tl-green-text: #6FE3A6;
 
   /* Второе объявление — единая формула; первое оставлено как фолбэк
@@ -99,18 +203,22 @@
   --tl-red-glow: rgba(255, 87, 87, 0.8);
   --tl-red-glow: color-mix(in srgb, var(--tl-red) var(--tl-glow-alpha), transparent);
 
-  --tl-amber-soft: rgba(245, 179, 1, 0.13);
-  --tl-amber-soft: color-mix(in srgb, var(--tl-amber) var(--tl-soft-alpha), transparent);
-  --tl-amber-line: rgba(245, 179, 1, 0.3);
+  /* Жёлтый сигнал — единственное исключение из общей формулы: база
+     электрик-жёлтая (#FFE600), а подложки собираются из мягкого лимонного
+     тона. Так свечение остаётся чистым неоновым, но плашки не выглядят
+     грязно-оранжевыми на тёмном фоне. */
+  --tl-amber-soft: rgba(255, 240, 138, 0.10);
+  --tl-amber-soft: color-mix(in srgb, #FFEE8A 10%, transparent);
+  --tl-amber-line: rgba(255, 230, 0, 0.3);
   --tl-amber-line: color-mix(in srgb, var(--tl-amber) var(--tl-line-alpha), transparent);
-  --tl-amber-line-strong: rgba(245, 179, 1, 0.48);
+  --tl-amber-line-strong: rgba(255, 230, 0, 0.48);
   --tl-amber-line-strong: color-mix(in srgb, var(--tl-amber) var(--tl-line-strong-alpha), transparent);
-  --tl-amber-fill: rgba(245, 179, 1, 0.22);
-  --tl-amber-fill: color-mix(in srgb, var(--tl-amber) var(--tl-fill-alpha), transparent);
-  --tl-amber-fill-soft: rgba(245, 179, 1, 0.08);
-  --tl-amber-fill-soft: color-mix(in srgb, var(--tl-amber) var(--tl-fill-alpha-soft), transparent);
-  --tl-amber-glow: rgba(245, 179, 1, 0.8);
-  --tl-amber-glow: color-mix(in srgb, var(--tl-amber) var(--tl-glow-alpha), transparent);
+  --tl-amber-fill: rgba(255, 240, 138, 0.18);
+  --tl-amber-fill: color-mix(in srgb, #FFEE8A 18%, transparent);
+  --tl-amber-fill-soft: rgba(255, 240, 138, 0.07);
+  --tl-amber-fill-soft: color-mix(in srgb, #FFEE8A 7%, transparent);
+  --tl-amber-glow: rgba(255, 240, 138, 0.8);
+  --tl-amber-glow: color-mix(in srgb, #FFEE8A 80%, transparent);
 
   --tl-green-soft: rgba(61, 220, 132, 0.13);
   --tl-green-soft: color-mix(in srgb, var(--tl-green) var(--tl-soft-alpha), transparent);
@@ -164,7 +272,9 @@
      Unbounded — акцидентные заголовки (шрифт широкий, поэтому кегль
      аккуратный, с отрицательным трекингом и балансировкой переносов),
      Onest — основной текст, кнопки и селекты,
-     JetBrains Mono — время, отрывы, коды сессий и номера раундов. */
+     JetBrains Mono — время, отрывы, коды сессий и номера раундов.
+     Все три семейства подключены локально (@font-face выше), поэтому
+     стек начинается с них и только потом уходит в системные запасные. */
   --font-display: "Unbounded", "Inter", "SF Pro Display", system-ui, -apple-system, sans-serif;
   --font-sans: "Onest", "Inter", "SF Pro Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
@@ -426,8 +536,8 @@ ol, ul { list-style: none; }
 .btn--locked:disabled,
 .btn--locked {
   opacity: 1;
-  background: rgba(245, 179, 1, 0.07);
-  border-color: rgba(245, 179, 1, 0.24);
+  background: var(--tl-amber-fill-soft);
+  border-color: var(--tl-amber-line);
   color: var(--shield-text);
   cursor: not-allowed;
 }
@@ -534,7 +644,7 @@ select.input optgroup { background: var(--surface); color: var(--text); }
 .tag .icon { width: 12px; height: 12px; }
 .tag--ghost { background: var(--white-04); border-color: var(--border); color: var(--text-muted); }
 .tag--source { background: var(--info-soft); border-color: rgba(110, 168, 254, 0.24); color: var(--info); }
-.tag--demo { background: rgba(245, 179, 1, 0.1); border-color: rgba(245, 179, 1, 0.24); color: var(--shield-text); }
+.tag--demo { background: var(--tl-amber-fill-soft); border-color: var(--tl-amber-line); color: var(--shield-text); }
 .tag--success { background: var(--live-soft); border-color: rgba(61, 220, 132, 0.24); color: var(--live); }
 .tag--success .icon { width: 13px; height: 13px; }
 
@@ -703,8 +813,8 @@ select.input optgroup { background: var(--surface); color: var(--text); }
 .cloud-pill[data-state="synced"] { color: var(--live); border-color: rgba(61, 220, 132, 0.22); background: var(--live-soft); }
 .cloud-pill[data-state="synced"] .cloud-pill__dot { background: var(--live); box-shadow: 0 0 8px rgba(61, 220, 132, 0.7); }
 .cloud-pill[data-state="syncing"] { color: var(--accent-text); border-color: rgba(var(--accent-rgb), 0.28); background: rgba(var(--accent-rgb), 0.07); }
-.cloud-pill[data-state="offline"] { color: var(--shield-text); border-color: rgba(245, 179, 1, 0.22); background: rgba(245, 179, 1, 0.06); }
-.cloud-pill[data-state="offline"] .cloud-pill__dot { background: var(--shield); }
+.cloud-pill[data-state="offline"] { color: var(--shield-text); border-color: var(--tl-amber-line); background: var(--tl-amber-fill-soft); }
+.cloud-pill[data-state="offline"] .cloud-pill__dot { background: var(--tl-amber); }
 .cloud-pill[data-state="error"] { color: var(--danger); border-color: rgba(255, 107, 107, 0.3); background: var(--danger-soft); }
 .cloud-pill[data-state="error"] .cloud-pill__dot { background: var(--danger); }
 .cloud-pill[data-state="local"],
@@ -715,6 +825,8 @@ select.input optgroup { background: var(--surface); color: var(--text); }
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   font-size: var(--fs-10);
 }
 .tz-chip .icon { width: 14px; height: 14px; color: var(--text-dim); }
@@ -794,6 +906,8 @@ select.input optgroup { background: var(--surface); color: var(--text); }
   color: var(--text);
   font-size: var(--fs-11);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   text-align: left;
   cursor: pointer;
   transition: background 0.12s var(--ease), border-color 0.12s var(--ease);
@@ -815,6 +929,8 @@ select.input optgroup { background: var(--surface); color: var(--text); }
   color: var(--text-muted);
   font-size: var(--fs-10);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   white-space: nowrap;
 }
 .tz-dropdown__option[aria-selected="true"] .tz-dropdown__option__offset {
@@ -991,7 +1107,7 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   align-items: center;
   gap: 9px;
   padding: 11px 14px;
-  border: 1px solid rgba(245, 179, 1, 0.26);
+  border: 1px solid var(--tl-amber-line);
   border-radius: 12px;
   background: var(--shield-soft);
   color: var(--shield-text);
@@ -1127,6 +1243,8 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   background: var(--white-04);
   color: var(--text-muted);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   font-size: var(--fs-10);
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -1216,6 +1334,8 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   min-width: 30px;
   color: var(--text-dim);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   font-size: var(--fs-10);
   letter-spacing: 0.02em;
 }
@@ -1263,6 +1383,8 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   margin-left: auto;
   color: var(--text-muted);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   font-size: var(--fs-10-5);
   white-space: nowrap;
 }
@@ -1285,6 +1407,8 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   bottom: -16px;
   color: transparent;
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   font-size: clamp(82px, 9vw, 122px);
   font-weight: 800;
   letter-spacing: -0.08em;
@@ -1368,6 +1492,8 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   gap: 1px;
   color: var(--text-dim);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   font-size: var(--fs-08);
   letter-spacing: 0.16em;
   line-height: 1.3;
@@ -1417,6 +1543,8 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   z-index: 1;
   color: var(--accent-text);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   font-size: var(--fs-46);
   font-weight: 800;
   letter-spacing: -0.06em;
@@ -1431,6 +1559,8 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   border-radius: 5px;
   color: var(--text-muted);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   font-size: var(--fs-08);
   font-weight: 700;
   letter-spacing: 0.15em;
@@ -1457,6 +1587,8 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   margin-top: 4px;
   color: var(--text-dim);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   font-size: var(--fs-08);
   letter-spacing: 0.08em;
 }
@@ -1536,6 +1668,8 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   margin-top: 3px;
   color: var(--text-dim);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   font-size: var(--fs-09-5);
   letter-spacing: 0.01em;
 }
@@ -1561,6 +1695,8 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 .track-chip b {
   color: var(--accent-text);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   font-size: var(--fs-08-5);
   font-weight: 800;
 }
@@ -1597,7 +1733,9 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   font-size: var(--fs-10-5);
 }
 .sessions__sub .icon { width: 13px; height: 13px; }
-.sessions__sub span { color: var(--text-muted); font-family: var(--font-mono); }
+.sessions__sub span { color: var(--text-muted); font-family: var(--font-mono); 
+ font-variant-numeric: tabular-nums;
+}
 
 .time-mode {
   display: inline-flex;
@@ -1648,7 +1786,9 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   min-width: 0;
 }
 .progress__count { color: var(--text-muted); font-size: var(--fs-11); }
-.progress__count b { color: var(--accent-text); font-family: var(--font-mono); font-size: var(--fs-13); font-weight: 800; }
+.progress__count b { color: var(--accent-text); font-family: var(--font-mono); font-size: var(--fs-13); font-weight: 800; 
+ font-variant-numeric: tabular-nums;
+}
 .progress__mark-all {
   height: 30px;
   padding: 0 11px;
@@ -1712,6 +1852,8 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   background: var(--surface-2);
   color: var(--text-muted);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   font-size: var(--fs-09-5);
   font-weight: 700;
   letter-spacing: var(--tracking-label);
@@ -1918,6 +2060,13 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 .podium__driver { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .podium__driver strong { font-size: var(--fs-12-5); font-weight: 650; }
 .podium__driver small { color: var(--text-dim); font-size: var(--fs-10); }
+
+/* Номер пилота — всегда моно и с табличными цифрами: колонка номеров
+   выравнивается и в подиуме, и в сохранённом прогнозе. */
+.driver-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
 .podium__result {
   color: var(--text-muted);
   font-family: var(--font-mono);
@@ -1965,7 +2114,7 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   width: 38px;
   height: 38px;
   margin-bottom: 2px;
-  border: 1px solid rgba(245, 179, 1, 0.35);
+  border: 1px solid var(--tl-amber-line);
   border-radius: 12px;
   background: var(--shield-soft);
   color: var(--shield);
@@ -2233,7 +2382,9 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 }
 .saved-note { display: inline-flex; align-items: center; gap: 5px; }
 .saved-note .icon { width: 13px; height: 13px; color: var(--live); }
-.saved-time { font-family: var(--font-mono); font-size: var(--fs-09); }
+.saved-time { font-family: var(--font-mono); font-size: var(--fs-09); 
+ font-variant-numeric: tabular-nums;
+}
 
 /* Три состояния карточки предиктора живут в общем контейнере: одинаковая
    минимальная высота гарантирует, что карточка не «прыгает» по высоте,
@@ -2441,6 +2592,8 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 .driver-option__copy small {
   color: var(--text-dim);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   font-size: var(--fs-08-5);
   letter-spacing: 0.06em;
 }
@@ -2482,7 +2635,9 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   margin-bottom: 8px;
 }
 .saved-prediction__head .tag { font-size: var(--fs-09); }
-.saved-prediction__time { color: var(--text-dim); font-family: var(--font-mono); font-size: var(--fs-09); }
+.saved-prediction__time { color: var(--text-dim); font-family: var(--font-mono); font-size: var(--fs-09); 
+ font-variant-numeric: tabular-nums;
+}
 .saved-prediction__title { margin: 10px 0 7px; font-size: var(--fs-14); font-weight: 700; }
 .saved-podium { display: flex; flex-direction: column; }
 .saved-podium__row {
@@ -2537,6 +2692,8 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   background: rgba(var(--accent-rgb), 0.1);
   color: var(--accent-text);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   font-size: var(--fs-10-5);
   font-weight: 800;
 }
@@ -2583,12 +2740,15 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   gap: 12px;
 }
 
+/* Карточка друга — лёгкая и лаконичная: сверху имя со светофором,
+   внизу только суть (плашки P1–P3 или одна строка состояния), под ними
+   кнопки. Ровный ритм отступов: 13px между зонами, 15px до края. */
 .friend-card {
   position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 16px;
+  padding: 15px;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--inset-bg);
@@ -2619,8 +2779,8 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 .friend-card__top {
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin-bottom: 10px;
+  gap: 10px;
+  margin-bottom: 13px;
   min-width: 0;
 }
 .friend-card__id { min-width: 0; flex: 1; }
@@ -2628,37 +2788,41 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--fs-14);
+  font-size: var(--fs-14-5);
   font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.3;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
 }
 .friend-card__id a {
   display: inline-block;
   max-width: 100%;
+  margin-top: 1px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-dim);
   font-family: var(--font-mono);
   font-size: var(--fs-09-5);
+  font-variant-numeric: tabular-nums;
   text-decoration: none;
   transition: color 0.16s var(--ease);
 }
 .friend-card__id a:hover { color: var(--accent-text); }
 
+/* Компактный бейдж светофора: точка цвета плюс короткая подпись, без
+   рамки и без второго ряда текста. */
 .friend-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex: none;
-  padding: 3px 7px;
-  border-radius: 6px;
+  padding: 4px 9px 4px 7px;
+  border-radius: 7px;
   background: var(--white-04);
   color: var(--text-muted);
-  font-size: var(--fs-08-5);
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-size: var(--fs-09);
+  font-weight: 650;
+  letter-spacing: 0.01em;
   line-height: 1.4;
   white-space: nowrap;
 }
@@ -2669,28 +2833,58 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 .friend-badge[data-status="recording"] .friend-dot { background: var(--tl-amber); }
 .friend-badge[data-status="watched"] .friend-dot { background: var(--tl-green); }
 
-.friend-card__note {
-  flex: 1;
-  margin-bottom: 10px;
-  color: var(--text-muted);
+/* Нижняя зона карточки друга: одна спокойная строка состояния — без
+   рамок, без серых пояснений и без второго слоя текста. */
+.friend-card__state {
+  margin: 0 0 13px;
+  color: var(--text-dim);
   font-size: var(--fs-10-5);
-  line-height: 1.5;
-}
-
-.friend-card__shield {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin-bottom: 10px;
-  padding: 7px 9px;
-  border: 1px dashed rgba(245, 179, 1, 0.32);
-  border-radius: var(--r-xs);
-  background: var(--sunken-bg);
-  color: var(--shield-text);
-  font-size: var(--fs-09-5);
   line-height: 1.45;
 }
-.friend-card__shield .icon { width: 13px; height: 13px; margin-top: 1px; flex: none; }
+
+/* Плашки P1–P3: позиция, пилот и его номер одной строкой. Цифры — в моно
+   шрифте с табличными значениями, чтобы позиции выравнивались по колонке. */
+.friend-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 13px;
+}
+.friend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--white-04);
+  font-size: var(--fs-10);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.friend-chip__bar {
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  flex: none;
+}
+.friend-chip__pos {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+.friend-chip__name {
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.friend-chip__num {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: var(--fs-09);
+  font-variant-numeric: tabular-nums;
+}
 
 .friend-card__action {
   display: flex;
@@ -2821,7 +3015,9 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   font-size: var(--fs-09);
   line-height: 1.55;
 }
-.footer-disclaimer code { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-08-5); }
+.footer-disclaimer code { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-08-5); 
+ font-variant-numeric: tabular-nums;
+}
 
 /* 9. Modal, toasts, misc ================================================= */
 
@@ -2852,7 +3048,9 @@ body.modal-open { overflow: hidden; }
   padding: 20px 22px 0;
 }
 .track-dialog__title { margin-top: 2px; font-size: var(--fs-23); font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; }
-.track-dialog__meta { margin-top: 3px; color: var(--text-dim); font-family: var(--font-mono); font-size: var(--fs-10); }
+.track-dialog__meta { margin-top: 3px; color: var(--text-dim); font-family: var(--font-mono); font-size: var(--fs-10); 
+ font-variant-numeric: tabular-nums;
+}
 .track-dialog__map {
   margin: 14px 22px 0;
   padding: 8px;
@@ -2894,6 +3092,8 @@ body.modal-open { overflow: hidden; }
   background: rgba(var(--accent-rgb), 0.09);
   color: var(--accent-2);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   font-size: var(--fs-09);
   font-weight: 700;
   text-align: center;
@@ -3359,7 +3559,8 @@ body.modal-open { overflow: hidden; }
 
 @media (min-width: 561px) and (max-width: 1020px) {
   .friend-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .friend-card:last-child:nth-child(odd) .friend-card__note { max-width: 68%; }
+  .friend-card:last-child:nth-child(odd) .friend-card__state { max-width: 68%; }
+  .friend-card:last-child:nth-child(odd) .friend-chips { max-width: 68%; }
   .friend-card:last-child:nth-child(odd) .friend-card__action { justify-content: flex-start; }
   .friend-card:last-child:nth-child(odd) .friend-card__action .btn { flex: 0 1 230px; }
   .friend-card:last-child:nth-child(odd) .friend-card__remove { margin-left: auto; }
@@ -3643,7 +3844,7 @@ body.modal-open { overflow: hidden; }
 .status-chip,
 .saved-time,
 .results__source,
-.friend-card__shield span,
+.friend-card__state,
 .add-friend__head p,
 .footer-meta span,
 .footer-disclaimer code,
@@ -3687,6 +3888,8 @@ body.modal-open { overflow: hidden; }
   width: 100%;
   height: 36px;
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+
   font-size: var(--fs-11);
 }
 @media (max-width: 1180px) {
@@ -3732,9 +3935,9 @@ html[data-theme="light"] {
   --live-soft: rgba(15, 122, 66, 0.10);
   --live-fill: #2FB56F;
   --live-ink: #05240F;
-  --shield: #92660A;
-  --shield-soft: rgba(154, 100, 0, 0.12);
-  --shield-fill: #F5B301;
+  --shield: #CA8A04;
+  --shield-soft: rgba(250, 204, 21, 0.16);
+  --shield-fill: #FACC15;
   --shield-ink: #2A1E00;
   --watched: #4F5D73;
   --watched-soft: rgba(79, 93, 115, 0.10);
@@ -3745,7 +3948,7 @@ html[data-theme="light"] {
   --info: #1D5FCC;
   --info-soft: rgba(29, 95, 204, 0.10);
 
-  --shield-text: #7A5400;
+  --shield-text: #18181B;
   --watched-text: #445066;
   --accent-text: #B00400;
 
@@ -3753,7 +3956,7 @@ html[data-theme="light"] {
      не «светились» на белом фоне. Меняются только базовые цвета и
      прозрачности — формула фонов и рамок остаётся общей. */
   --tl-red: #D6302A;
-  --tl-amber: #92660A;
+  --tl-amber: #FACC15;
   --tl-green: #0F7A42;
 
   --tl-soft-alpha: 10%;
@@ -3764,8 +3967,19 @@ html[data-theme="light"] {
   --tl-glow-alpha: 50%;
 
   --tl-red-text: #B32722;
-  --tl-amber-text: #7A5400;
+  --tl-amber-text: #18181B;
   --tl-green-text: #0F7A42;
+
+  /* Жёлтый на бумаге: полупрозрачный электрик-жёлтый на белом почти не
+     читается, поэтому подложки здесь плотные — светло-лимонная заливка
+     активной плашки (#FEF9C3), а текст на ней графитовый (--tl-amber-text).
+     Границы остаются жёлтыми, но приглушёнными, чтобы не спорить с текстом. */
+  --tl-amber-soft: #FEF9C3;
+  --tl-amber-fill: #FEF9C3;
+  --tl-amber-fill-soft: #FEFCE4;
+  --tl-amber-line: rgba(202, 138, 4, 0.34);
+  --tl-amber-line-strong: rgba(161, 98, 7, 0.52);
+  --tl-amber-glow: rgba(245, 190, 20, 0.26);
 
   --card-grad: linear-gradient(180deg, #FFFFFF 0%, #FDFCFA 100%);
   --dialog-grad: linear-gradient(180deg, #FFFFFF 0%, #FBFAF7 100%);
@@ -3856,6 +4070,28 @@ html[data-theme="light"] .position-medal[data-position="3"] {
   --pos-ink: #8A5B33;
   --pos-line: rgba(138, 91, 51, 0.3);
   --pos-fill: rgba(138, 91, 51, 0.06);
+}
+
+/* Индикаторы светофора на бумаге: чистый жёлтый #FACC15 сам по себе
+   сливается с белым, поэтому круг получает деликатную графитовую
+   окантовку в один пиксель — точка читается, но не выглядит кнопкой. */
+html[data-theme="light"] .segmented__dot,
+html[data-theme="light"] .status-chip__dot,
+html[data-theme="light"] .friend-dot {
+  border: 1px solid rgba(24, 24, 27, 0.14);
+}
+
+/* Неактивный круг сегмента на бумаге не приглушается до невидимости:
+   прозрачность поднимается, контраст держит окантовка. */
+html[data-theme="light"] .segmented__dot { opacity: 0.85; }
+html[data-theme="light"] .segmented__btn.is-active .segmented__dot { opacity: 1; }
+
+/* Там, где жёлтый раньше работал цветом надписи (легенда статусов и
+   эмодзи щита), на белом нужен затемнённый янтарь — иначе текст не читается. */
+html[data-theme="light"] .legend__item[data-mode="recording"] { color: #A16207; }
+html[data-theme="light"] .shield-detail[data-mode="recording"] .shield-detail__emoji {
+  color: #A16207;
+  text-shadow: none;
 }
 
 @media (max-width: 390px) {

@@ -32,10 +32,9 @@
   </script>
   <!-- Шрифтовая система «Авангардный пит-уолл»: Unbounded — заголовки,
        Onest — основной текст, JetBrains Mono — цифры и технические метки.
-       display=swap: без сети приложение остаётся на системном стеке. -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&amp;family=Onest:wght@400;500;600&amp;family=Unbounded:wght@600;700&amp;display=swap&amp;subset=cyrillic,cyrillic-ext,latin,latin-ext">
+       Все три семейства лежат локально в assets/fonts/*.woff2 и подключены
+       @font-face в css/styles.css: приложение не ходит в сеть за шрифтами
+       и полностью работает офлайн. -->
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -601,7 +600,7 @@
           <p class="section-sub">Статус друга защищает ваш уикенд от случайных спойлеров. Чат с теми, кто смотрит в записи, закрыт.</p>
         </div>
         <div class="legend" aria-label="Легенда статусов друзей">
-          <span class="legend__item" data-mode="live"><span class="friend-dot" aria-hidden="true"></span> Live</span>
+          <span class="legend__item" data-mode="live"><span class="friend-dot" aria-hidden="true"></span> Смотрит сейчас</span>
           <span class="legend__item" data-mode="recording"><span class="friend-dot" aria-hidden="true"></span> Без спойлеров</span>
           <span class="legend__item" data-mode="watched"><span class="friend-dot" aria-hidden="true"></span> Посмотрел</span>
         </div>
@@ -636,7 +635,7 @@
               <select class="input select" id="friendStatus" name="friendStatus">
                 <option value="live">Смотрит сейчас</option>
                 <option value="recording">Без спойлеров</option>
-                <option value="watched">Уже посмотрел</option>
+                <option value="watched">Посмотрел</option>
               </select>
               <svg class="select-chevron icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
             </span>

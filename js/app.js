@@ -90,10 +90,13 @@
     }
   };
 
+  /* Статусы друзей: короткая подпись для бейджа и одна спокойная строка
+     состояния. Никаких пояснений «под каждым статусом» — карточка держит
+     только суть: кто смотрит и о чём с ним говорить. */
   var FRIEND_META = {
-    live: { label: 'Live', note: 'Смотрит в лайве и открыт к обсуждению.' },
-    recording: { label: 'Без спойлеров', note: 'Смотрит в записи. Берегите спойлеры.' },
-    watched: { label: 'Посмотрел', note: 'Уже посмотрел и готов к разбору.' }
+    live: { label: 'Смотрит сейчас', state: 'Смотрит гонку прямо сейчас' },
+    recording: { label: 'Без спойлеров', state: 'Смотрит в записи — спойлеры придержите' },
+    watched: { label: 'Посмотрел', state: 'Готов к разбору гонки' }
   };
 
   // @ник в Telegram — публичное поле профиля, а не способ входа.
@@ -1248,6 +1251,7 @@
     renderProgress();
     renderResults();
     renderStatus();
+    renderFriends();
     renderPrediction();
 
     if (!watched) {
@@ -1297,7 +1301,7 @@
           '<span class="podium__bar" style="background:linear-gradient(180deg,' + team.accent + ',' + team.accent2 + ')" aria-hidden="true"></span>' +
           '<span class="podium__driver">' +
             '<strong>' + esc(driverName(driver)) + '</strong>' +
-            '<small>' + esc(team.name) + ' · #' + driver.number + '</small>' +
+            '<small>' + esc(team.name) + ' · <span class="driver-num">#' + esc(driver.number) + '</span></small>' +
           '</span>' +
           '<span class="podium__result">' + esc(entry.gap) + '</span>' +
         '</div>';
@@ -1404,6 +1408,7 @@
     state.status = STORE.saveStatus(mode);
     state.unlockPrompted = false;
     renderStatus();
+    renderFriends();
 
     var meta = STATUS_META[mode];
     toast(meta.toast, meta.tone, { icon: mode === 'recording' ? 'shield' : 'check' });
@@ -2326,7 +2331,38 @@
 
   /* --------------------------------------------------------------- friend */
 
-  function friendCard(friend) {
+  /* Подиум текущего этапа для карточек друзей. Возвращает null, пока итоги
+     закрыты Spoiler Shield'ом: победителей нельзя показывать в соседнем
+     тексте, пока гонка не отмечена просмотренной. */
+  function openPodium() {
+    var race = currentRace();
+    if (!hasOfficialResults(race)) return null;
+    if (!raceWatched(race)) return null;
+    if (state.status.mode === 'recording') return null;
+    return race.results.slice().sort(function (a, b) {
+      return a.position - b.position;
+    }).slice(0, 3);
+  }
+
+  /* Плашки P1–P3: позиция, имя пилота и его номер. Цифры — в моно шрифте
+     с табличными значениями, чтобы колонки совпадали. */
+  function friendPodium(podium) {
+    var chips = podium.map(function (entry) {
+      var driver = getDriver(entry.driverId);
+      if (!driver) return '';
+      var team = getTeam(driver.teamId);
+      return '' +
+        '<span class="friend-chip" data-position="' + esc(entry.position) + '">' +
+          '<span class="friend-chip__bar" style="background:linear-gradient(180deg,' + esc(team.accent) + ',' + esc(team.accent2) + ')" aria-hidden="true"></span>' +
+          '<span class="friend-chip__pos">P' + esc(entry.position) + '</span>' +
+          '<span class="friend-chip__name">' + esc(driverName(driver)) + '</span>' +
+          '<span class="friend-chip__num">#' + esc(driver.number) + '</span>' +
+        '</span>';
+    }).join('');
+    return '<div class="friend-chips">' + chips + '</div>';
+  }
+
+  function friendCard(friend, podium) {
     var meta = FRIEND_META[friend.status] || FRIEND_META.watched;
     var isNew = state.newFriendId === friend.id;
     var handle = normalizeTelegram(friend.tg) || friend.tg;
@@ -2346,12 +2382,15 @@
         '</a>';
     }
 
-    var shieldLine = friend.status === 'recording'
-      ? '<p class="friend-card__shield" id="lock-' + esc(friend.id) + '">' +
-          icon('lock') +
-          '<span>🤫 Смотрит в записи. Чат закрыт от спойлеров</span>' +
-        '</p>'
-      : '';
+    /* Нижняя зона карточки — только суть: плашки P1–P3, когда спойлеры
+       открыты, иначе одна короткая спокойная строка без рамок и серых
+       пояснений. Для друга в записи строка ещё и поясняет закрытый чат,
+       поэтому на неё ссылается aria-describedby кнопки. */
+    var body = podium
+      ? friendPodium(podium)
+      : '<p class="friend-card__state"' +
+          (friend.status === 'recording' ? ' id="lock-' + esc(friend.id) + '"' : '') +
+          '>' + esc(meta.state) + '</p>';
 
     return '' +
       '<article class="friend-card' + (isNew ? ' is-new' : '') + '" data-status="' + friend.status + '" data-friend-id="' + esc(friend.id) + '">' +
@@ -2363,8 +2402,7 @@
           '</div>' +
           '<span class="friend-badge" data-status="' + friend.status + '"><span class="friend-dot" aria-hidden="true"></span>' + meta.label + '</span>' +
         '</div>' +
-        '<p class="friend-card__note">' + esc(friend.note || meta.note) + '</p>' +
-        shieldLine +
+        body +
         '<div class="friend-card__action">' +
           action +
           '<button class="icon-btn icon-btn--danger friend-card__remove" type="button" data-remove-friend="' + esc(friend.id) + '" aria-label="Удалить ' + esc(friend.name) + ' из паддока" title="Удалить друга">' +
@@ -2387,7 +2425,11 @@
       return;
     }
 
-    el.friendsGrid.innerHTML = state.friends.map(friendCard).join('');
+    var podium = openPodium();
+    el.friendsGrid.innerHTML = state.friends.map(function (friend) {
+      // Друг в записи спойлеры не обсуждает — даже если итоги этапа открыты.
+      return friendCard(friend, friend.status === 'recording' ? null : podium);
+    }).join('');
     if (state.newFriendId) {
       var createdId = state.newFriendId;
       window.setTimeout(function () {
@@ -2442,7 +2484,6 @@
       name: name,
       tg: tg,
       status: status,
-      note: FRIEND_META[status].note,
       createdAt: new Date().toISOString(),
       mock: false
     };
@@ -2669,7 +2710,7 @@
           '<span class="saved-podium__bar" style="background:linear-gradient(180deg,' + team.accent + ',' + team.accent2 + ')" aria-hidden="true"></span>' +
           '<span class="saved-podium__driver">' +
             '<strong>' + esc(driverName(driver)) + '</strong>' +
-            '<small>' + esc(team.name) + (driver ? ' · #' + driver.number : '') + '</small>' +
+            '<small>' + esc(team.name) + (driver ? ' · <span class="driver-num">#' + esc(driver.number) + '</span>' : '') + '</small>' +
           '</span>' +
         '</div>';
     }).join('');
@@ -3328,6 +3369,7 @@
       renderProgress();
       renderResults();
       renderStatus();
+      renderFriends();
       renderPrediction();
 
       if (checkbox.checked) {
@@ -3372,6 +3414,7 @@
         renderProgress();
         renderResults();
         renderStatus();
+        renderFriends();
         renderPrediction();
         toast('Гонка отмечена просмотренной. Итоги открыты.', 'success', { icon: 'check' });
         return;
