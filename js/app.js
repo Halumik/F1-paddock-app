@@ -2361,7 +2361,7 @@
             '<h3>' + esc(friend.name) + '</h3>' +
             '<a href="' + esc(telegramProfileUrl(handle)) + '" target="_blank" rel="noopener noreferrer">' + esc(handle) + '</a>' +
           '</div>' +
-          '<span class="friend-badge" data-status="' + friend.status + '"><i aria-hidden="true"></i>' + meta.label + '</span>' +
+          '<span class="friend-badge" data-status="' + friend.status + '"><span class="friend-dot" aria-hidden="true"></span>' + meta.label + '</span>' +
         '</div>' +
         '<p class="friend-card__note">' + esc(friend.note || meta.note) + '</p>' +
         shieldLine +
@@ -2394,6 +2394,14 @@
         if (state.newFriendId === createdId) state.newFriendId = null;
       }, 1400);
     }
+  }
+
+  /* Индикатор статуса рядом с селектом — CSS-точка светофора вместо эмодзи.
+     Цвет берётся из data-status на обёртке, поэтому синхронизируется
+     и при смене статуса, и после сброса формы. */
+  function syncFriendStatusDot() {
+    var wrap = el.friendStatus.closest('.select-wrap');
+    if (wrap) wrap.dataset.status = el.friendStatus.value;
   }
 
   function addFriend(event) {
@@ -2446,6 +2454,7 @@
 
     el.friendForm.reset();
     el.friendStatus.value = 'live';
+    syncFriendStatusDot();
     el.friendName.focus();
     toast('Друг добавлен: ' + name + '.', 'success', { icon: 'user' });
 
@@ -3542,6 +3551,7 @@
 
     el.friendStatus.addEventListener('change', function () {
       el.friendError.hidden = true;
+      syncFriendStatusDot();
     });
 
     el.friendsGrid.addEventListener('click', function (event) {

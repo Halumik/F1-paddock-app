@@ -451,9 +451,6 @@
       <div class="side-stack">
         <section class="card shield-card" aria-labelledby="shieldTitle">
           <div class="card-head">
-            <span class="card-head__icon" aria-hidden="true">
-              <svg class="icon"><use href="#i-shield-thin"></use></svg>
-            </span>
             <div class="card-head__copy">
               <h2 class="card-title" id="shieldTitle">Мой статус уикенда</h2>
             </div>
@@ -494,9 +491,6 @@
 
         <section class="card predictor-card" aria-labelledby="predictorTitle">
           <div class="card-head">
-            <span class="card-head__icon" aria-hidden="true">
-              <svg class="icon"><use href="#i-trophy-thin"></use></svg>
-            </span>
             <div class="card-head__copy">
               <h2 class="card-title" id="predictorTitle">Ваш подиум</h2>
             </div>
@@ -607,9 +601,9 @@
           <p class="section-sub">Статус друга защищает ваш уикенд от случайных спойлеров. Чат с теми, кто смотрит в записи, закрыт.</p>
         </div>
         <div class="legend" aria-label="Легенда статусов друзей">
-          <span class="legend__item" data-mode="live"><i aria-hidden="true"></i> Live</span>
-          <span class="legend__item" data-mode="recording"><i aria-hidden="true"></i> Без спойлеров</span>
-          <span class="legend__item" data-mode="watched"><i aria-hidden="true"></i> Посмотрел</span>
+          <span class="legend__item" data-mode="live"><span class="friend-dot" aria-hidden="true"></span> Live</span>
+          <span class="legend__item" data-mode="recording"><span class="friend-dot" aria-hidden="true"></span> Без спойлеров</span>
+          <span class="legend__item" data-mode="watched"><span class="friend-dot" aria-hidden="true"></span> Посмотрел</span>
         </div>
       </div>
 
@@ -637,11 +631,12 @@
           </label>
           <label class="field">
             <span class="field-label">Статус</span>
-            <span class="select-wrap">
+            <span class="select-wrap select-wrap--dot" data-status="live">
+              <span class="friend-dot" aria-hidden="true"></span>
               <select class="input select" id="friendStatus" name="friendStatus">
-                <option value="live">🔴 Смотрит сейчас</option>
-                <option value="recording">🟡 Без спойлеров</option>
-                <option value="watched">🟢 Уже посмотрел</option>
+                <option value="live">Смотрит сейчас</option>
+                <option value="recording">Без спойлеров</option>
+                <option value="watched">Уже посмотрел</option>
               </select>
               <svg class="select-chevron icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
             </span>

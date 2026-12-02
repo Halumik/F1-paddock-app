@@ -504,6 +504,20 @@ select.input optgroup { background: var(--surface); color: var(--text); }
   pointer-events: none;
 }
 
+/* Селект статуса друга: CSS-точка светофора слева вместо эмодзи в опциях.
+   Нативный <option> не умеет HTML, поэтому цвет точки живёт на обёртке. */
+.select-wrap--dot .input { padding-left: 26px; }
+.select-wrap--dot .friend-dot {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.select-wrap--dot[data-status="live"] .friend-dot { background: var(--tl-red); }
+.select-wrap--dot[data-status="recording"] .friend-dot { background: var(--tl-amber); }
+.select-wrap--dot[data-status="watched"] .friend-dot { background: var(--tl-green); }
+
 .tag {
   display: inline-flex;
   align-items: center;
@@ -2037,18 +2051,6 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   align-items: center;
   gap: 11px;
 }
-.card-head__icon {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border: 1px solid rgba(var(--accent-rgb), 0.26);
-  border-radius: 11px;
-  background: rgba(var(--accent-rgb), 0.1);
-  color: var(--accent-text);
-  flex: none;
-}
-.card-head__icon .icon { width: 19px; height: 19px; }
 .card-head__copy { min-width: 0; flex: 1; position: relative; }
 .card-head__copy .eyebrow { font-size: var(--fs-09-5); }
 /* Тонкие штрихи автоспорта над надзаголовком карточки — та же графика,
@@ -2076,7 +2078,7 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   margin-top: 0;
   font-family: var(--font-display);
   font-optical-sizing: auto;
-  font-size: clamp(17px, 1.25vw, 19px);
+  font-size: clamp(16px, 1.2vw, 18px);
   font-weight: 700;
   letter-spacing: var(--tracking-display);
   line-height: 1.15;
@@ -2546,19 +2548,34 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   line-height: 1.5;
 }
 
+/* Точка-индикатор статуса: чистый CSS вместо эмодзи и глифов «●»,
+   чтобы нижний край кружка не подрезался ни на 100%, ни на мелком масштабе. */
+.friend-dot {
+  display: inline-block;
+  flex: none;
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
 .legend { display: flex; flex-wrap: wrap; gap: 12px; flex: none; }
 .legend__item {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   color: var(--text-dim);
   font-size: var(--fs-09-5);
+  line-height: 1.5;
   white-space: nowrap;
 }
-.legend__item i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .legend__item[data-mode="live"] { color: var(--tl-red); }
 .legend__item[data-mode="recording"] { color: var(--tl-amber); }
 .legend__item[data-mode="watched"] { color: var(--tl-green); }
+.legend__item[data-mode="live"] .friend-dot { background: var(--tl-red); }
+.legend__item[data-mode="recording"] .friend-dot { background: var(--tl-amber); }
+.legend__item[data-mode="watched"] .friend-dot { background: var(--tl-green); }
 
 .friends-grid {
   display: grid;
@@ -2575,7 +2592,7 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--inset-bg);
-  overflow: hidden;
+  overflow: visible;
   transition: border-color 0.18s var(--ease), background 0.18s var(--ease), transform 0.18s var(--ease);
 }
 .friend-card::before {
@@ -2585,6 +2602,7 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   left: 0;
   right: 0;
   height: 3px;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
   background: var(--watched);
 }
 .friend-card[data-status="live"]::before { background: var(--tl-red); }
@@ -2632,21 +2650,24 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 .friend-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   flex: none;
-  padding: 3px 6px;
+  padding: 3px 7px;
   border-radius: 6px;
   background: var(--white-04);
   color: var(--text-muted);
   font-size: var(--fs-08-5);
   font-weight: 700;
   letter-spacing: 0.02em;
+  line-height: 1.4;
   white-space: nowrap;
 }
-.friend-badge i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .friend-badge[data-status="live"] { background: var(--tl-red-soft); color: var(--tl-red-text); }
 .friend-badge[data-status="recording"] { background: var(--tl-amber-soft); color: var(--tl-amber-text); }
 .friend-badge[data-status="watched"] { background: var(--tl-green-soft); color: var(--tl-green-text); }
+.friend-badge[data-status="live"] .friend-dot { background: var(--tl-red); }
+.friend-badge[data-status="recording"] .friend-dot { background: var(--tl-amber); }
+.friend-badge[data-status="watched"] .friend-dot { background: var(--tl-green); }
 
 .friend-card__note {
   flex: 1;
@@ -3457,7 +3478,7 @@ body.modal-open { overflow: hidden; }
   .session-state { font-size: var(--fs-08-5); }
   .results__head { flex-wrap: wrap; }
   .results__veil p { max-width: 240px; }
-  .card-title { font-size: var(--fs-17); }
+  .card-title { font-size: var(--fs-16); }
   .shield-card, .predictor-card { padding: 18px; }
   .driver-select__team { display: none; }
   .driver-select__panel { max-height: 240px; }
@@ -3519,8 +3540,7 @@ body.modal-open { overflow: hidden; }
   .auth-stepper__label { display: none; }
   .auth-code-input { font-size: var(--fs-16); letter-spacing: 0.25em; }
   .cloud-pill { display: none; }
-  .card-head__icon { width: 34px; height: 34px; border-radius: 9px; }
-  .card-title { font-size: var(--fs-17); }
+  .card-title { font-size: var(--fs-16); }
   .segmented__btn { min-height: 54px; font-size: var(--fs-09); }
   .segmented__dot { width: 14px; height: 14px; }
   .shield-detail { padding: 10px; }
