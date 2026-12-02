@@ -11,6 +11,8 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  # Чтение метаданных артефактов: deploy-pages ищет артефакт по имени через API.
+  actions: read
 
 # Один деплой за раз: новый push отменяет предыдущий.
 concurrency:
@@ -18,19 +20,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test-and-deploy:
-    name: Smoke tests and Pages deploy
+  # Тесты и сборка статики, загрузка артефакта.
+  # Деплой вынесен в отдельную джобу: deploy-pages читает метаданные артефакта
+  # через API, и в пределах одной джобы список артефактов может быть ещё не
+  # актуализирован сразу после загрузки (actions/deploy-pages#451).
+  build:
+    name: Smoke tests and build Pages artifact
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: pip
@@ -134,15 +137,52 @@ jobs:
 
       - name: Configure Pages
         if: success()
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Upload Pages artifact
         if: success()
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
+          # Имя артефакта должно совпадать с artifact_name в шаге деплоя.
+          name: github-pages
           path: _site
+          # В v5 скрытые файлы исключаются по умолчанию — без этого флага
+          # в артефакт не попадёт .nojekyll.
+          include-hidden-files: true
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      # Страховка от задержки актуализации списка артефактов в API:
+      # ждём, пока github-pages появится в списке артефактов запуска.
+      - name: Wait for the github-pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          for i in $(seq 1 20); do
+            found=$(gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts" --paginate \
+              --jq '.artifacts[] | select(.name == "github-pages") | .id' 2>/dev/null || true)
+            if [ -n "$found" ]; then
+              echo "Артефакт github-pages доступен (id: $found)"
+              exit 0
+            fi
+            echo "Артефакт github-pages ещё не виден в API, попытка $i/20"
+            sleep 3
+          done
+          echo "::error::Артефакт github-pages не появился в списке артефактов запуска $RUN_ID"
+          exit 1
 
       - name: Deploy to GitHub Pages
-        if: success()
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+        with:
+          # Должно совпадать с name в шаге загрузки артефакта.
+          artifact_name: github-pages
