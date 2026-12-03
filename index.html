@@ -103,6 +103,10 @@
     <symbol id="i-plus" viewBox="0 0 24 24">
       <path d="M12 5v14M5 12h14"/>
     </symbol>
+    <symbol id="i-search" viewBox="0 0 24 24">
+      <circle cx="10.8" cy="10.8" r="6.3"/>
+      <path d="m15.4 15.4 4.3 4.3"/>
+    </symbol>
     <symbol id="i-x" viewBox="0 0 24 24">
       <path d="m6 6 12 12M18 6 6 18"/>
     </symbol>
@@ -381,7 +385,6 @@
             <img class="track-visual__image" id="trackImage" src="assets/tracks/brazil.webp" alt="Схема трассы Интерлагос с номерами поворотов" width="1252" height="704" loading="lazy" decoding="async">
           </button>
           <div class="track-copy">
-            <p class="eyebrow">Трасса</p>
             <h2 class="track-copy__title" id="trackSectionTitle">Автодром Интерлагос</h2>
             <p class="track-copy__meta" id="trackSectionMeta">4.309 км · 15 поворотов · 71 круг</p>
             <div class="track-copy__names" id="trackNamesPreview"></div>
@@ -432,7 +435,7 @@
               </div>
             </div>
             <div class="progress__segments" id="progressBar" role="progressbar" aria-valuemin="0" aria-valuemax="5" aria-valuenow="4" aria-label="Просмотрено сессий уикенда"></div>
-            <p class="progress__hint" id="progressHint">Осталась гонка — вы успеваете.</p>
+            <p class="progress__hint" id="progressHint">Пока ничего не отмечено.</p>
           </div>
 
           <ol class="session-list" id="sessionList" aria-label="Сессии Гран-при Сан-Паулу"></ol>
@@ -498,7 +501,7 @@
 
           <div class="predictor__states">
             <div id="predictionFormWrap">
-              <p class="predictor__intro">Соберите тройку сильнейших. Прогноз останется в браузере и переживёт перезагрузку.</p>
+              <p class="predictor__intro">Соберите тройку сильнейших — прогноз сохранится в этом браузере.</p>
               <form id="predictionForm" novalidate>
                 <div class="predictor__row">
                   <span class="position-medal" data-position="1" aria-hidden="true">P1</span>
@@ -557,8 +560,11 @@
             </div>
 
             <div class="predictor__locked" id="predictionLocked" hidden>
+              <span class="predictor__locked-icon" aria-hidden="true">
+                <svg class="icon"><use href="#i-lock"></use></svg>
+              </span>
               <strong>Прогноз зафиксирован</strong>
-              <p>Гонка отмечена просмотренной — изменить прогноз больше нельзя.</p>
+              <p>Изменить прогноз уже нельзя.</p>
             </div>
 
             <div class="saved-prediction" id="savedPrediction" hidden></div>
@@ -568,7 +574,6 @@
         <section class="card results results-card" id="resultsPanel" aria-labelledby="resultsTitle">
           <div class="results__head">
             <div>
-              <p class="eyebrow">Итоги этапа</p>
               <h2 class="results__title" id="resultsTitle">Подиум гонки</h2>
             </div>
           </div>
@@ -579,8 +584,8 @@
             <span class="results__veil-icon" aria-hidden="true">
               <svg class="icon"><use href="#i-lock"></use></svg>
             </span>
-            <strong id="resultsVeilTitle">Результаты скрыты</strong>
-            <p id="resultsVeilText">Spoiler Shield активен: вы смотрите уикенд в записи.</p>
+            <strong id="resultsVeilTitle">Итоги скрыты</strong>
+            <p id="resultsVeilText">Режим «Без спойлеров» ещё включён.</p>
             <button class="btn btn--secondary btn--sm" id="revealResultsBtn" type="button" data-results-action="open">
               Открыть итоги
             </button>
@@ -592,12 +597,11 @@
     <section class="card friends" aria-labelledby="friendsTitle">
       <div class="section-head">
         <div class="section-head__copy">
-          <p class="eyebrow">Paddock Friends</p>
           <h2 class="section-title" id="friendsTitle">
             Друзья в паддоке
             <span class="friends-count" id="friendsCount">3</span>
           </h2>
-          <p class="section-sub">Статус друга защищает ваш уикенд от случайных спойлеров. Чат с теми, кто смотрит в записи, закрыт.</p>
+          <p class="section-sub">Статус друга защищает от спойлеров. Чат с теми, кто смотрит в записи, закрыт.</p>
         </div>
         <div class="legend" aria-label="Легенда статусов друзей">
           <span class="legend__item" data-mode="live"><span class="friend-dot" aria-hidden="true"></span> Смотрит сейчас</span>
@@ -606,47 +610,44 @@
         </div>
       </div>
 
-      <div class="friends-grid" id="friendsGrid"></div>
-
-      <form class="add-friend" id="friendForm" novalidate>
-        <div class="add-friend__head">
-          <span class="add-friend__plus" aria-hidden="true">
-            <svg class="icon"><use href="#i-plus"></use></svg>
-          </span>
-          <div>
-            <h3>Добавить друга</h3>
-            <p>Сохранится только в этом браузере</p>
-          </div>
-        </div>
-
-        <div class="friend-form__grid">
-          <label class="field">
-            <span class="field-label">Имя</span>
-            <input class="input" type="text" id="friendName" name="friendName" placeholder="Например, Ника" maxlength="24" autocomplete="off" required aria-describedby="friendError" aria-invalid="false">
-          </label>
-          <label class="field">
-            <span class="field-label">Telegram</span>
-            <input class="input" type="text" id="friendTg" name="friendTg" placeholder="@nickname" maxlength="33" autocomplete="off" required aria-describedby="friendError" aria-invalid="false">
-          </label>
-          <label class="field">
-            <span class="field-label">Статус</span>
-            <span class="select-wrap select-wrap--dot" data-status="live">
-              <span class="friend-dot" aria-hidden="true"></span>
-              <select class="input select" id="friendStatus" name="friendStatus">
-                <option value="live">Смотрит сейчас</option>
-                <option value="recording">Без спойлеров</option>
-                <option value="watched">Посмотрел</option>
-              </select>
-              <svg class="select-chevron icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
+      <div class="paddock-bar">
+        <div class="paddock-id" id="paddockId">
+          <button class="paddock-id__chip" id="paddockIdChip" type="button" aria-expanded="false" aria-controls="paddockIdForm">
+            <span class="avatar avatar--profile paddock-id__avatar" id="paddockIdAvatar" aria-hidden="true">Г</span>
+            <span class="paddock-id__copy">
+              <span class="paddock-id__name" id="paddockIdName">Гость паддока</span>
+              <span class="paddock-id__handle" id="paddockIdHandle">ник не задан</span>
             </span>
-          </label>
-          <button class="btn btn--accent friend-form__submit" type="submit">
-            <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
-            Добавить в паддок
+            <svg class="icon paddock-id__edit" aria-hidden="true"><use href="#i-edit"></use></svg>
           </button>
+          <form class="paddock-id__form" id="paddockIdForm" hidden novalidate>
+            <input class="input" type="text" id="paddockIdNameInput" placeholder="Имя в паддоке" maxlength="24" autocomplete="off" aria-label="Имя в паддоке">
+            <input class="input" type="text" id="paddockIdHandleInput" placeholder="@username" maxlength="33" autocomplete="off" aria-label="Telegram ник в паддоке">
+            <button class="btn btn--accent btn--sm" type="submit">Сохранить</button>
+            <button class="btn btn--ghost btn--sm" type="button" id="paddockIdCancel">Отмена</button>
+          </form>
         </div>
-        <p class="form-error" id="friendError" role="alert" hidden></p>
-      </form>
+
+        <form class="paddock-search" id="friendForm" novalidate>
+          <span class="paddock-search__field">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+            <input class="input" type="text" id="friendName" name="friendName" placeholder="Поиск по @username или имени" autocomplete="off" aria-label="Поиск по @username или имени" aria-describedby="friendError">
+          </span>
+          <input type="hidden" id="friendTg" name="friendTg" value="">
+          <select class="sr-only" id="friendStatus" name="friendStatus" tabindex="-1" aria-hidden="true">
+            <option value="live">Смотрит сейчас</option>
+            <option value="recording">Без спойлеров</option>
+            <option value="watched">Посмотрел</option>
+          </select>
+          <button class="btn btn--accent btn--sm" type="submit">Добавить в паддок</button>
+        </form>
+      </div>
+
+      <p class="form-error" id="friendError" role="alert" hidden></p>
+
+      <div class="paddock-results" id="friendResults" hidden aria-label="Совпадения по поиску"></div>
+
+      <div class="friends-grid" id="friendsGrid"></div>
     </section>
   </main>
 
@@ -908,6 +909,22 @@
   <script src="js/storage.js"></script>
   <script src="js/config.js"></script>
   <script src="js/vendor/supabase-js.js"></script>
+  <!-- Живой слой паддока: официальный SDK @supabase/supabase-js@2.
+       Скрипт не блокирует разбор страницы; если CDN недоступен, используется
+       локальная копия выше, а без ключей приложение работает на localStorage. -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script>
+    /*
+     * Ключи Supabase публикуются из локальной конфигурации js/config.js
+     * в глобальные переменные, которыми пользуется живой слой паддока.
+     * Значения не попадают в разметку и не дублируются в других файлах.
+     */
+    (function () {
+      var config = window.F1_SUPABASE || {};
+      window.SUPABASE_URL = typeof config.url === 'string' ? config.url : '';
+      window.SUPABASE_ANON_KEY = typeof config.anonKey === 'string' ? config.anonKey : '';
+    })();
+  </script>
   <script src="js/cloud.js"></script>
   <script src="js/app.js"></script>
 </body>

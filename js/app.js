@@ -670,6 +670,10 @@
     renderPrediction();
     renderFriends();
     renderTimeMode();
+    /* Прогнозы друзей привязаны к этапу — на новом круге подтягиваем свои. */
+    padPull().then(function () {
+      renderFriends();
+    });
     toast('Этап сезона: ' + race.nameRu + '.', 'info', { icon: 'flag', duration: 2800 });
   }
 
@@ -1207,13 +1211,13 @@
     }).join('');
 
     if (count === total) {
-      el.progressHint.textContent = 'Уикенд закрыт. Можно обсуждать без ограничений.';
+      el.progressHint.textContent = 'Уикенд закрыт — можно обсуждать.';
     } else if (count === 0) {
-      el.progressHint.textContent = 'Отметьте первую сессию — прогресс появится здесь.';
+      el.progressHint.textContent = 'Пока ничего не отмечено.';
     } else if (remaining === 1) {
-      el.progressHint.textContent = 'Осталась одна сессия — вы почти у цели.';
+      el.progressHint.textContent = 'Осталась одна сессия.';
     } else {
-      el.progressHint.textContent = 'Ещё ' + remaining + ' из ' + total + ' сессий впереди.';
+      el.progressHint.textContent = 'Осталось ' + remaining + ' из ' + total + ' сессий.';
     }
 
     renderMarkAllButton(count, total);
@@ -1298,7 +1302,6 @@
       return '' +
         '<div class="podium__row" data-position="' + entry.position + '">' +
           '<span class="podium__pos">P' + entry.position + '</span>' +
-          '<span class="podium__bar" style="background:linear-gradient(180deg,' + team.accent + ',' + team.accent2 + ')" aria-hidden="true"></span>' +
           '<span class="podium__driver">' +
             '<strong>' + esc(driverName(driver)) + '</strong>' +
             '<small>' + esc(team.name) + ' · <span class="driver-num">#' + esc(driver.number) + '</span></small>' +
@@ -1333,13 +1336,13 @@
 
     if (!watched) {
       el.resultsVeilTitle.textContent = 'Гонка не отмечена';
-      el.resultsVeilText.textContent = 'Поставьте галочку у гонки в чек-листе или нажмите «Я посмотрел», чтобы открыть официальный подиум.';
+      el.resultsVeilText.textContent = 'Отметьте гонку, чтобы открыть подиум.';
       el.revealResultsBtn.hidden = false;
       el.revealResultsBtn.textContent = 'Я посмотрел';
       el.revealResultsBtn.dataset.resultsAction = 'mark-watched';
     } else if (state.status.mode === 'recording') {
-      el.resultsVeilTitle.textContent = 'Spoiler Shield активен';
-      el.resultsVeilText.textContent = 'Гонка отмечена, но режим «Без спойлеров» всё ещё включён.';
+      el.resultsVeilTitle.textContent = 'Итоги скрыты';
+      el.resultsVeilText.textContent = 'Режим «Без спойлеров» ещё включён.';
       el.revealResultsBtn.hidden = false;
       el.revealResultsBtn.textContent = 'Открыть итоги';
       el.revealResultsBtn.dataset.resultsAction = 'open';
@@ -1409,6 +1412,7 @@
     state.unlockPrompted = false;
     renderStatus();
     renderFriends();
+    padPublishProfile();
 
     var meta = STATUS_META[mode];
     toast(meta.toast, meta.tone, { icon: mode === 'recording' ? 'shield' : 'check' });
@@ -2331,30 +2335,308 @@
 
   /* --------------------------------------------------------------- friend */
 
-  /* Подиум текущего этапа для карточек друзей. Возвращает null, пока итоги
-     закрыты Spoiler Shield'ом: победителей нельзя показывать в соседнем
-     тексте, пока гонка не отмечена просмотренной. */
-  function openPodium() {
-    var race = currentRace();
-    if (!hasOfficialResults(race)) return null;
-    if (!raceWatched(race)) return null;
-    if (state.status.mode === 'recording') return null;
-    return race.results.slice().sort(function (a, b) {
-      return a.position - b.position;
-    }).slice(0, 3);
+  /* Живой слой паддока ----------------------------------------------------
+     Общая база статусов и прогнозов по @username. Работает поверх ключей
+     window.SUPABASE_URL / window.SUPABASE_ANON_KEY (публикуются из
+     js/config.js) и SDK @supabase/supabase-js@2. Без ключей, без сети или
+     при запрете RLS приложение остаётся полностью рабочим на localStorage:
+     все функции ниже просто возвращают false и ничего не ломают. */
+
+  var PAD_TABLES = {
+    profiles: 'paddock_profiles',
+    predictions: 'paddock_predictions'
+  };
+  var PAD_IDENTITY_KEY = 'f1_paddock_identity';
+
+  var PAD = {
+    client: null,
+    ready: false,
+    username: '',
+    displayName: '',
+    profiles: {},
+    predictions: {},
+    remote: [],
+    query: '',
+    searchTimer: null,
+    warned: false
+  };
+
+  function padStorage() {
+    try {
+      return window.localStorage;
+    } catch (error) {
+      return null;
+    }
   }
 
-  /* Плашки P1–P3: позиция, имя пилота и его номер. Цифры — в моно шрифте
-     с табличными значениями, чтобы колонки совпадали. */
-  function friendPodium(podium) {
-    var chips = podium.map(function (entry) {
-      var driver = getDriver(entry.driverId);
+  /* @username в нормализованном виде: без пробелов, в нижнем регистре.
+     Тот же формат, что и у Telegram-ника, поэтому ссылка на чат строится
+     из того же значения. */
+  function padHandle(value) {
+    if (typeof value !== 'string') return '';
+    var handle = value.trim().replace(/^@+/, '').toLowerCase();
+    if (!/^[a-z][a-z0-9_]{4,31}$/.test(handle)) return '';
+    return '@' + handle;
+  }
+
+  function padLoadIdentity() {
+    var store = padStorage();
+    if (!store) return null;
+    try {
+      var raw = JSON.parse(store.getItem(PAD_IDENTITY_KEY) || 'null');
+      if (!raw || typeof raw !== 'object') return null;
+      var handle = padHandle(raw.username);
+      if (!handle) return null;
+      var name = typeof raw.displayName === 'string'
+        ? raw.displayName.replace(/\s+/g, ' ').trim().slice(0, 24)
+        : '';
+      return { username: handle, displayName: name };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function padSaveIdentity(identity) {
+    var store = padStorage();
+    if (!store) return;
+    try {
+      store.setItem(PAD_IDENTITY_KEY, JSON.stringify({
+        username: identity.username,
+        displayName: identity.displayName,
+        updatedAt: new Date().toISOString()
+      }));
+    } catch (error) {
+      /* Приватный режим: идентичность живёт только в памяти вкладки. */
+    }
+  }
+
+  function padClient() {
+    if (PAD.client) return PAD.client;
+    var url = typeof window.SUPABASE_URL === 'string' ? window.SUPABASE_URL : '';
+    var key = typeof window.SUPABASE_ANON_KEY === 'string' ? window.SUPABASE_ANON_KEY : '';
+    if (!url || key.length < 20) return null;
+    var factory = window.supabase;
+    if (!factory || typeof factory.createClient !== 'function') return null;
+    try {
+      PAD.client = factory.createClient(url, key, {
+        auth: { persistSession: false, autoRefreshToken: false }
+      });
+    } catch (error) {
+      PAD.client = null;
+    }
+    return PAD.client;
+  }
+
+  function padErrorText(error) {
+    if (!error) return 'неизвестная ошибка';
+    if (typeof error === 'string') return error;
+    return error.message || String(error);
+  }
+
+  /* Одна спокойная подсказка за сессию: облако может быть не настроено, и
+     об этом достаточно сказать один раз, а не на каждое действие. */
+  function padNotice(message) {
+    if (PAD.warned) return;
+    PAD.warned = true;
+    toast(message, 'warn', { icon: 'warning' });
+  }
+
+  /* Регистрация и обновление своей строки в paddock_profiles: ник, имя,
+     текущий статус уикенда и время изменения. */
+  async function padPublishProfile() {
+    var client = padClient();
+    if (!client || !PAD.username) return false;
+    var payload = {
+      username: PAD.username,
+      display_name: PAD.displayName,
+      status: state.status.mode,
+      updated_at: new Date().toISOString()
+    };
+    try {
+      var existing = await client.from(PAD_TABLES.profiles)
+        .select('username')
+        .eq('username', PAD.username)
+        .maybeSingle();
+      if (existing.error) throw existing.error;
+      var result = existing.data
+        ? await client.from(PAD_TABLES.profiles).update(payload).eq('username', PAD.username)
+        : await client.from(PAD_TABLES.profiles).insert(payload);
+      if (result.error) throw result.error;
+      PAD.ready = true;
+      return true;
+    } catch (error) {
+      padNotice('Облако паддока недоступно: ' + padErrorText(error));
+      return false;
+    }
+  }
+
+  /* Свой прогноз на этап уходит в paddock_predictions отдельной строкой. */
+  async function padPublishPrediction(values) {
+    var client = padClient();
+    if (!client || !PAD.username) return false;
+    var round = currentRace().id;
+    var payload = {
+      username: PAD.username,
+      round: round,
+      p1: values.p1,
+      p2: values.p2,
+      p3: values.p3,
+      updated_at: new Date().toISOString()
+    };
+    try {
+      var existing = await client.from(PAD_TABLES.predictions)
+        .select('username')
+        .eq('username', PAD.username)
+        .eq('round', round)
+        .maybeSingle();
+      if (existing.error) throw existing.error;
+      var result = existing.data
+        ? await client.from(PAD_TABLES.predictions).update(payload)
+            .eq('username', PAD.username).eq('round', round)
+        : await client.from(PAD_TABLES.predictions).insert(payload);
+      if (result.error) throw result.error;
+      return true;
+    } catch (error) {
+      padNotice('Прогноз не отправлен в облако: ' + padErrorText(error));
+      return false;
+    }
+  }
+
+  /* Забор актуальных статусов и прогнозов на текущий этап. */
+  async function padPull() {
+    var client = padClient();
+    if (!client) return false;
+    try {
+      var profilesResult = await client.from(PAD_TABLES.profiles)
+        .select('username,display_name,status,updated_at')
+        .limit(200);
+      if (profilesResult.error) throw profilesResult.error;
+
+      var profiles = {};
+      (profilesResult.data || []).forEach(function (row) {
+        if (!row || !row.username) return;
+        /* Ключ — нормализованный @username, поэтому база может хранить его
+           и со «@», и без — поиск друзей работает в обоих случаях. */
+        var key = padHandle(row.username) || String(row.username).toLowerCase();
+        profiles[key] = row;
+      });
+      PAD.profiles = profiles;
+
+      var predictionsResult = await client.from(PAD_TABLES.predictions)
+        .select('username,round,p1,p2,p3')
+        .eq('round', currentRace().id)
+        .limit(200);
+      if (predictionsResult.error) throw predictionsResult.error;
+
+      var predictions = {};
+      (predictionsResult.data || []).forEach(function (row) {
+        if (!row || !row.username) return;
+        var key = padHandle(row.username) || String(row.username).toLowerCase();
+        predictions[key] = row;
+      });
+      PAD.predictions = predictions;
+      PAD.ready = true;
+      return true;
+    } catch (error) {
+      padNotice('Облако паддока недоступно: ' + padErrorText(error));
+      return false;
+    }
+  }
+
+  /* Поиск по базе профилей: совпадения по нику и по имени. */
+  async function padSearchProfiles(query) {
+    var client = padClient();
+    if (!client) return [];
+    var clean = query.replace(/[%_,()]/g, ' ').trim();
+    if (!clean) return [];
+    try {
+      var result = await client.from(PAD_TABLES.profiles)
+        .select('username,display_name,status,updated_at')
+        .or('username.ilike.%' + clean + '%,display_name.ilike.%' + clean + '%')
+        .limit(10);
+      if (result.error) throw result.error;
+      return result.data || [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  /* Демо-друзья появляются только когда паддок пуст и в базе пока никого
+     нет — чтобы первый экран не выглядел выключенным. */
+  function padEnsureDemoFriends() {
+    if (Object.keys(PAD.profiles).length) return false;
+    if (state.friends.length) return false;
+    var defaults = (DATA && DATA.defaultFriends) || [];
+    if (!defaults.length) return false;
+    state.friends = defaults.map(function (friend) {
+      return {
+        id: friend.id,
+        name: friend.name,
+        tg: friend.tg,
+        status: friend.status,
+        note: friend.note || '',
+        createdAt: friend.createdAt,
+        mock: true
+      };
+    });
+    STORE.saveFriends(state.friends);
+    return true;
+  }
+
+  function padIsFriend(handle) {
+    return state.friends.some(function (friend) {
+      return padHandle(friend.tg) === handle;
+    });
+  }
+
+  /* Старт живого слоя: поднимаем идентификацию из localStorage, тянем базу
+     и только потом решаем, нужны ли демо-друзья. Без ключей Supabase всё
+     остаётся ровно как раньше — локальный режим. */
+  function initPaddock() {
+    var identity = padLoadIdentity();
+    if (identity) {
+      PAD.username = identity.username;
+      PAD.displayName = identity.displayName;
+    }
+    renderPaddockIdentity();
+
+    if (!padClient()) return;
+    padPull().then(function (ok) {
+      if (!ok) return;
+      padEnsureDemoFriends();
+      renderFriends();
+      /* Своя строка в paddock_profiles: статус и имя видны друзьям сразу. */
+      padPublishProfile();
+    });
+  }
+
+  /* Актуальный статус друга: строка из базы важнее локального значения,
+     которое остаётся запасным вариантом, пока профиля ещё нет. */
+  function padFriendStatus(friend) {
+    var handle = padHandle(friend.tg);
+    var row = handle ? PAD.profiles[handle] : null;
+    if (row && row.status && FRIEND_META[row.status]) return row.status;
+    return friend.status && FRIEND_META[friend.status] ? friend.status : 'live';
+  }
+
+  /* Собственный прогноз друга на текущий этап — из paddock_predictions. */
+  function padFriendPrediction(friend) {
+    var handle = padHandle(friend.tg);
+    var row = handle ? PAD.predictions[handle] : null;
+    if (!row || !row.p1 || !row.p2 || !row.p3) return null;
+    return { p1: row.p1, p2: row.p2, p3: row.p3 };
+  }
+
+  /* Плашки P1–P3 по прогнозу друга: позиция, имя пилота и его номер.
+     Цифры — в моно шрифте с табличными значениями, чтобы колонки совпадали. */
+  function friendPodium(prediction) {
+    var keys = ['p1', 'p2', 'p3'];
+    var chips = keys.map(function (key, index) {
+      var driver = getDriver(prediction[key]);
       if (!driver) return '';
-      var team = getTeam(driver.teamId);
       return '' +
-        '<span class="friend-chip" data-position="' + esc(entry.position) + '">' +
-          '<span class="friend-chip__bar" style="background:linear-gradient(180deg,' + esc(team.accent) + ',' + esc(team.accent2) + ')" aria-hidden="true"></span>' +
-          '<span class="friend-chip__pos">P' + esc(entry.position) + '</span>' +
+        '<span class="friend-chip" data-position="' + (index + 1) + '">' +
+          '<span class="friend-chip__pos">P' + (index + 1) + '</span>' +
           '<span class="friend-chip__name">' + esc(driverName(driver)) + '</span>' +
           '<span class="friend-chip__num">#' + esc(driver.number) + '</span>' +
         '</span>';
@@ -2362,13 +2644,14 @@
     return '<div class="friend-chips">' + chips + '</div>';
   }
 
-  function friendCard(friend, podium) {
-    var meta = FRIEND_META[friend.status] || FRIEND_META.watched;
+  function friendCard(friend) {
+    var status = padFriendStatus(friend);
+    var meta = FRIEND_META[status] || FRIEND_META.watched;
     var isNew = state.newFriendId === friend.id;
     var handle = normalizeTelegram(friend.tg) || friend.tg;
     var action;
 
-    if (friend.status === 'recording') {
+    if (status === 'recording') {
       action = '' +
         '<button class="btn btn--sm btn--locked" type="button" disabled aria-describedby="lock-' + esc(friend.id) + '">' +
           icon('lock') + 'Чат закрыт' +
@@ -2382,25 +2665,26 @@
         '</a>';
     }
 
-    /* Нижняя зона карточки — только суть: плашки P1–P3, когда спойлеры
-       открыты, иначе одна короткая спокойная строка без рамок и серых
-       пояснений. Для друга в записи строка ещё и поясняет закрытый чат,
-       поэтому на неё ссылается aria-describedby кнопки. */
-    var body = podium
-      ? friendPodium(podium)
+    /* Нижняя зона карточки — только суть: собственный прогноз друга, а если
+       его нет — одна спокойная строка. Для друга в записи прогноз скрыт, а
+       строка поясняет закрытый чат, поэтому на неё ссылается
+       aria-describedby кнопки. */
+    var prediction = status === 'recording' ? null : padFriendPrediction(friend);
+    var body = prediction
+      ? friendPodium(prediction)
       : '<p class="friend-card__state"' +
-          (friend.status === 'recording' ? ' id="lock-' + esc(friend.id) + '"' : '') +
-          '>' + esc(meta.state) + '</p>';
+          (status === 'recording' ? ' id="lock-' + esc(friend.id) + '"' : '') +
+          '>' + esc(status === 'recording' ? meta.state : 'Прогноз на этап ещё не сделан') + '</p>';
 
     return '' +
-      '<article class="friend-card' + (isNew ? ' is-new' : '') + '" data-status="' + friend.status + '" data-friend-id="' + esc(friend.id) + '">' +
+      '<article class="friend-card' + (isNew ? ' is-new' : '') + '" data-status="' + status + '" data-friend-id="' + esc(friend.id) + '">' +
         '<div class="friend-card__top">' +
           '<span class="avatar avatar--friend" style="--avatar-h:' + avatarHue(friend.name) + '" aria-hidden="true">' + esc(initials(friend.name)) + '</span>' +
           '<div class="friend-card__id">' +
             '<h3>' + esc(friend.name) + '</h3>' +
             '<a href="' + esc(telegramProfileUrl(handle)) + '" target="_blank" rel="noopener noreferrer">' + esc(handle) + '</a>' +
           '</div>' +
-          '<span class="friend-badge" data-status="' + friend.status + '"><span class="friend-dot" aria-hidden="true"></span>' + meta.label + '</span>' +
+          '<span class="friend-badge" data-status="' + status + '"><span class="friend-dot" aria-hidden="true"></span>' + meta.label + '</span>' +
         '</div>' +
         body +
         '<div class="friend-card__action">' +
@@ -2420,15 +2704,14 @@
         '<div class="friends-empty">' +
           '<span class="friends-empty__icon" aria-hidden="true">' + icon('user') + '</span>' +
           '<div><strong>В паддоке пока тихо</strong>' +
-          '<p>Добавьте друга через форму ниже — статус защитит вас от спойлеров.</p></div>' +
+          '<p>Найдите друга по @username и добавьте его в паддок.</p></div>' +
         '</div>';
       return;
     }
 
-    var podium = openPodium();
     el.friendsGrid.innerHTML = state.friends.map(function (friend) {
       // Друг в записи спойлеры не обсуждает — даже если итоги этапа открыты.
-      return friendCard(friend, friend.status === 'recording' ? null : podium);
+      return friendCard(friend);
     }).join('');
     if (state.newFriendId) {
       var createdId = state.newFriendId;
@@ -2438,80 +2721,161 @@
     }
   }
 
-  /* Индикатор статуса рядом с селектом — CSS-точка светофора вместо эмодзи.
-     Цвет берётся из data-status на обёртке, поэтому синхронизируется
-     и при смене статуса, и после сброса формы. */
-  function syncFriendStatusDot() {
-    var wrap = el.friendStatus.closest('.select-wrap');
-    if (wrap) wrap.dataset.status = el.friendStatus.value;
+  /* Плашка собственной идентификации в паддоке. */
+  function renderPaddockIdentity() {
+    var hasIdentity = Boolean(PAD.username);
+    var label = hasIdentity ? (PAD.displayName || PAD.username.replace(/^@/, '')) : 'Гость паддока';
+    el.paddockIdName.textContent = label;
+    el.paddockIdHandle.textContent = hasIdentity ? PAD.username : 'ник не задан';
+    el.paddockIdAvatar.textContent = hasIdentity ? initials(label) : 'Г';
+    el.paddockIdChip.title = hasIdentity ? 'Изменить имя и @username' : 'Задать имя и @username';
+    el.paddockIdNameInput.value = PAD.displayName;
+    el.paddockIdHandleInput.value = PAD.username;
   }
 
-  function addFriend(event) {
-    event.preventDefault();
+  function openPaddockIdentityForm() {
+    el.paddockIdForm.hidden = false;
+    el.paddockIdChip.setAttribute('aria-expanded', 'true');
+    el.paddockIdNameInput.focus();
+  }
 
-    var name = el.friendName.value.replace(/\s+/g, ' ').trim().slice(0, 24);
-    var tg = normalizeTelegram(el.friendTg.value);
-    var status = el.friendStatus.value;
+  function closePaddockIdentityForm() {
+    el.paddockIdForm.hidden = true;
+    el.paddockIdChip.setAttribute('aria-expanded', 'false');
+  }
 
-    el.friendError.hidden = true;
-    el.friendName.classList.remove('is-invalid');
-    el.friendTg.classList.remove('is-invalid');
-    el.friendName.setAttribute('aria-invalid', 'false');
-    el.friendTg.setAttribute('aria-invalid', 'false');
-
-    if (name.length < 2) {
-      showFriendError('Имя должно содержать минимум 2 символа.', el.friendName);
+  /* Живые совпадения: сначала уже добавленные друзья, затем профили из базы. */
+  function renderFriendResults() {
+    var results = el.friendResults;
+    var query = PAD.query.trim();
+    if (!query) {
+      results.hidden = true;
+      results.innerHTML = '';
       return;
     }
-    if (!tg || tg.length < 3) {
-      showFriendError('Укажите Telegram-ник: латиница, цифры или подчёркивание.', el.friendTg);
-      return;
-    }
-    if (!FRIEND_META[status]) {
-      showFriendError('Выберите статус друга.', el.friendStatus);
-      return;
-    }
-    var duplicate = state.friends.some(function (friend) {
-      return normalizeTelegram(friend.tg).toLowerCase() === tg.toLowerCase();
+
+    var html = '';
+    var lower = query.toLowerCase();
+    state.friends.forEach(function (friend) {
+      var name = (friend.name || '').toLowerCase();
+      var handle = (friend.tg || '').toLowerCase();
+      if (name.indexOf(lower) < 0 && handle.indexOf(lower) < 0) return;
+      html += '' +
+        '<button class="paddock-result" type="button" data-friend-focus="' + esc(friend.id) + '">' +
+          '<span class="avatar avatar--friend paddock-result__avatar" style="--avatar-h:' + avatarHue(friend.name) + '" aria-hidden="true">' + esc(initials(friend.name)) + '</span>' +
+          '<span class="paddock-result__copy">' +
+            '<span class="paddock-result__name">' + esc(friend.name) + '</span>' +
+            '<span class="paddock-result__handle">' + esc(friend.tg) + '</span>' +
+          '</span>' +
+          '<span class="tag tag--ghost paddock-result__tag">уже в паддоке</span>' +
+        '</button>';
     });
-    if (duplicate) {
-      showFriendError('Друг с таким Telegram-ником уже в паддоке.', el.friendTg);
-      return;
+
+    PAD.remote.forEach(function (row) {
+      var handle = padHandle(row.username);
+      if (!handle || handle === PAD.username || padIsFriend(handle)) return;
+      var name = row.display_name || handle.replace(/^@/, '');
+      html += '' +
+        '<button class="paddock-result" type="button" data-friend-add="' + esc(handle) + '">' +
+          '<span class="avatar avatar--friend paddock-result__avatar" style="--avatar-h:' + avatarHue(name) + '" aria-hidden="true">' + esc(initials(name)) + '</span>' +
+          '<span class="paddock-result__copy">' +
+            '<span class="paddock-result__name">' + esc(name) + '</span>' +
+            '<span class="paddock-result__handle">' + esc(handle) + '</span>' +
+          '</span>' +
+          '<span class="tag paddock-result__tag">добавить</span>' +
+        '</button>';
+    });
+
+    if (!html) {
+      html = '<p class="paddock-result__empty">Никого не нашли. Проверьте @username.</p>';
     }
+    results.innerHTML = html;
+    results.hidden = false;
+  }
+
+  function padAddFriend(handle, displayName) {
+    var normalized = padHandle(handle);
+    if (!normalized) {
+      showFriendError('Укажите @username: латиница, цифры или подчёркивание, не короче 5 символов.');
+      return false;
+    }
+    if (normalized === PAD.username) {
+      showFriendError('Это ваш собственный @username.');
+      return false;
+    }
+    if (padIsFriend(normalized)) {
+      showFriendError('Этот друг уже в паддоке.');
+      return false;
+    }
+
+    var row = PAD.profiles[normalized];
+    var fallback = FRIEND_META[el.friendStatus.value] ? el.friendStatus.value : 'live';
+    var status = row && row.status && FRIEND_META[row.status] ? row.status : fallback;
+    var name = String(displayName || (row && row.display_name) || normalized.replace(/^@/, ''))
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 24) || normalized;
 
     var friend = {
       id: makeId('friend'),
       name: name,
-      tg: tg,
+      tg: normalized,
       status: status,
       createdAt: new Date().toISOString(),
       mock: false
     };
-
     state.friends = state.friends.concat(friend);
     STORE.saveFriends(state.friends);
     state.newFriendId = friend.id;
     renderFriends();
-
-    el.friendForm.reset();
-    el.friendStatus.value = 'live';
-    syncFriendStatusDot();
-    el.friendName.focus();
     toast('Друг добавлен: ' + name + '.', 'success', { icon: 'user' });
 
     if (!STORE.isAvailable()) {
       toast('localStorage недоступен: изменения не сохранятся после перезагрузки.', 'warn', { icon: 'warning' });
     }
+    return true;
   }
 
-  function showFriendError(message, field) {
+  function addFriend(event) {
+    event.preventDefault();
+    el.friendError.hidden = true;
+
+    var query = el.friendName.value.trim();
+    var handle = padHandle(el.friendTg.value) || padHandle(query);
+
+    if (!handle) {
+      /* Может быть выбран профиль из базы — ищем точное совпадение по нику. */
+      var exact = PAD.remote.filter(function (row) {
+        return String(row.username || '').toLowerCase() === query.toLowerCase();
+      })[0];
+      if (exact && padHandle(exact.username)) {
+        handle = padHandle(exact.username);
+        padAddFriend(handle, exact.display_name);
+        el.friendName.value = '';
+        el.friendTg.value = '';
+        PAD.query = '';
+        PAD.remote = [];
+        renderFriendResults();
+        return;
+      }
+      showFriendError('Укажите @username или выберите друга из списка.');
+      el.friendName.focus();
+      return;
+    }
+
+    var known = PAD.profiles[handle];
+    el.friendTg.value = handle;
+    padAddFriend(handle, known ? known.display_name : '');
+    el.friendName.value = '';
+    el.friendTg.value = '';
+    PAD.query = '';
+    PAD.remote = [];
+    renderFriendResults();
+  }
+
+  function showFriendError(message) {
     el.friendError.textContent = message;
     el.friendError.hidden = false;
-    if (field) {
-      field.classList.add('is-invalid');
-      field.setAttribute('aria-invalid', 'true');
-      field.focus();
-    }
   }
 
   function removeFriend(friendId) {
@@ -2707,7 +3071,6 @@
       return '' +
         '<div class="saved-podium__row" data-position="' + (index + 1) + '">' +
           '<span class="saved-podium__pos">P' + (index + 1) + '</span>' +
-          '<span class="saved-podium__bar" style="background:linear-gradient(180deg,' + team.accent + ',' + team.accent2 + ')" aria-hidden="true"></span>' +
           '<span class="saved-podium__driver">' +
             '<strong>' + esc(driverName(driver)) + '</strong>' +
             '<small>' + esc(team.name) + (driver ? ' · <span class="driver-num">#' + esc(driver.number) + '</span>' : '') + '</small>' +
@@ -2802,6 +3165,7 @@
     state.predictions[state.raceId] = saved;
     state.predictionEditing = false;
     renderPrediction();
+    padPublishPrediction(values);
     toast('Прогноз зафиксирован. Удачи на старте!', 'success', { icon: 'trophy' });
   }
 
@@ -2950,6 +3314,17 @@
     el.friendTg = $('#friendTg');
     el.friendStatus = $('#friendStatus');
     el.friendError = $('#friendError');
+    el.friendResults = $('#friendResults');
+
+    el.paddockId = $('#paddockId');
+    el.paddockIdChip = $('#paddockIdChip');
+    el.paddockIdAvatar = $('#paddockIdAvatar');
+    el.paddockIdName = $('#paddockIdName');
+    el.paddockIdHandle = $('#paddockIdHandle');
+    el.paddockIdForm = $('#paddockIdForm');
+    el.paddockIdNameInput = $('#paddockIdNameInput');
+    el.paddockIdHandleInput = $('#paddockIdHandleInput');
+    el.paddockIdCancel = $('#paddockIdCancel');
 
     el.profileModal = $('#profileModal');
     el.profileModalEyebrow = $('#profileModalEyebrow');
@@ -3427,7 +3802,9 @@
     el.refreshDataBtn.addEventListener('click', function () {
       el.refreshDataBtn.disabled = true;
       el.refreshDataBtn.classList.add('is-loading');
-      syncApi(true).finally(function () {
+      Promise.all([syncApi(true), padPull()]).then(function () {
+        renderFriends();
+      }).finally(function () {
         el.refreshDataBtn.disabled = false;
         el.refreshDataBtn.classList.remove('is-loading');
       });
@@ -3584,17 +3961,80 @@
 
     el.friendForm.addEventListener('submit', addFriend);
 
-    [el.friendName, el.friendTg].forEach(function (input) {
-      input.addEventListener('input', function () {
-        input.classList.remove('is-invalid');
-        input.setAttribute('aria-invalid', 'false');
-        el.friendError.hidden = true;
-      });
+    /* Живой поиск: фильтр по уже добавленным друзьям сразу, а по базе
+       профилей — с небольшой задержкой, чтобы не слать запрос на каждую букву. */
+    el.friendName.addEventListener('input', function () {
+      el.friendError.hidden = true;
+      PAD.query = el.friendName.value;
+      renderFriendResults();
+
+      window.clearTimeout(PAD.searchTimer);
+      var query = PAD.query.trim();
+      if (!query) {
+        PAD.remote = [];
+        return;
+      }
+      PAD.searchTimer = window.setTimeout(function () {
+        padSearchProfiles(query).then(function (rows) {
+          PAD.remote = rows;
+          renderFriendResults();
+        });
+      }, 260);
     });
 
     el.friendStatus.addEventListener('change', function () {
       el.friendError.hidden = true;
-      syncFriendStatusDot();
+    });
+
+    el.friendResults.addEventListener('click', function (event) {
+      var addButton = event.target.closest('[data-friend-add]');
+      if (addButton) {
+        var handle = addButton.dataset.friendAdd;
+        var row = PAD.profiles[handle] || null;
+        padAddFriend(handle, row ? row.display_name : '');
+        el.friendName.value = '';
+        el.friendTg.value = '';
+        PAD.query = '';
+        PAD.remote = [];
+        renderFriendResults();
+        return;
+      }
+      var focusButton = event.target.closest('[data-friend-focus]');
+      if (focusButton) {
+        var card = el.friendsGrid.querySelector('[data-friend-id="' + focusButton.dataset.friendFocus + '"]');
+        if (card) card.scrollIntoView({ behavior: motionBehavior(), block: 'center' });
+        el.friendResults.hidden = true;
+      }
+    });
+
+    /* Плашка идентификации: клик раскрывает короткую форму правки. */
+    el.paddockIdChip.addEventListener('click', function () {
+      if (el.paddockIdForm.hidden) openPaddockIdentityForm();
+      else closePaddockIdentityForm();
+    });
+
+    el.paddockIdCancel.addEventListener('click', function () {
+      closePaddockIdentityForm();
+      renderPaddockIdentity();
+    });
+
+    el.paddockIdForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var handle = padHandle(el.paddockIdHandleInput.value);
+      if (!handle) {
+        toast('Укажите @username: латиница, цифры или подчёркивание, не короче 5 символов.', 'error', { icon: 'warning' });
+        el.paddockIdHandleInput.focus();
+        return;
+      }
+      var name = el.paddockIdNameInput.value.replace(/\s+/g, ' ').trim().slice(0, 24);
+      PAD.username = handle;
+      PAD.displayName = name;
+      padSaveIdentity({ username: handle, displayName: name });
+      renderPaddockIdentity();
+      closePaddockIdentityForm();
+      renderFriends();
+      padPublishProfile();
+      toast('Профиль паддока обновлён.', 'success', { icon: 'user' });
     });
 
     el.friendsGrid.addEventListener('click', function (event) {
@@ -3782,6 +4222,7 @@
     renderFriends();
     renderCloudStatus();
     bindEvents();
+    initPaddock();
     initSystemThemeListener();
     updateSourceUI();
 
