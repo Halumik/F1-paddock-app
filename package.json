@@ -1,0 +1,15 @@
+{
+  "name": "f1-paddock",
+  "version": "1.0.0",
+  "private": true,
+  "description": "F1 Paddock — статичный SPA сезона-2026. npm-пакеты нужны только для Playwright smoke-тестов, сама страница собирается без сборки.",
+  "scripts": {
+    "test": "playwright test",
+    "test:smoke": "playwright test tests/smoke.spec.js",
+    "test:friends": "playwright test tests/friends.spec.js",
+    "test:install": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.47.0"
+  }
+}

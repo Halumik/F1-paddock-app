@@ -147,6 +147,16 @@
     <symbol id="i-moon" viewBox="0 0 24 24">
       <path d="M20.2 14.4A8.4 8.4 0 0 1 9.6 3.8 8.6 8.6 0 1 0 20.2 14.4Z"/>
     </symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24">
+      <path d="M2.7 12S6.3 6 12 6s9.3 6 9.3 6-3.6 6-9.3 6-9.3-6-9.3-6Z"/>
+      <circle cx="12" cy="12" r="3"/>
+    </symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24">
+      <path d="M4.2 4.2 19.8 19.8"/>
+      <path d="M9.7 6.3A9.3 9.3 0 0 1 12 6.1c5.7 0 9.3 5.9 9.3 5.9a16.6 16.6 0 0 1-3.3 3.8"/>
+      <path d="M6.5 8.2A16.4 16.4 0 0 0 2.7 12s3.6 5.9 9.3 5.9c1.2 0 2.4-.2 3.4-.7"/>
+      <path d="M10.2 10.2a3 3 0 0 0 3.6 3.6"/>
+    </symbol>
   </svg>
 
   <div class="page-aura" aria-hidden="true"></div>
@@ -329,7 +339,7 @@
           <div class="race-picker">
             <button class="race-picker__nav" type="button" id="prevRaceBtn" aria-label="Предыдущий этап сезона">‹</button>
             <div class="race-select">
-              <button class="race-select__trigger" id="raceSelectBtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="raceListbox">
+              <button class="race-select__trigger" id="raceSelectBtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="racesList">
                 <span class="sr-only">Этап сезона:</span>
                 <span class="race-select__cc" id="raceSelectCC" aria-hidden="true">BR</span>
                 <span class="race-select__name" id="raceSelectName">Сан-Паулу</span>
@@ -347,7 +357,6 @@
 
         <div class="gp-hero">
           <div class="gp-hero__copy">
-            <p class="eyebrow">Этап сезона · сезон <span id="gpSeason">2026</span></p>
             <h1 class="gp-title" id="gpTitle">Гран-при Сан-Паулу</h1>
             <p class="gp-title-en" id="gpNameEn">São Paulo Grand Prix</p>
             <p class="gp-circuit">
@@ -594,7 +603,7 @@
       </div>
     </section>
 
-    <section class="card friends" aria-labelledby="friendsTitle">
+    <section class="card friends" id="paddockSection" aria-labelledby="friendsTitle">
       <div class="section-head">
         <div class="section-head__copy">
           <h2 class="section-title" id="friendsTitle">
@@ -639,7 +648,7 @@
             <option value="recording">Без спойлеров</option>
             <option value="watched">Посмотрел</option>
           </select>
-          <button class="btn btn--accent btn--sm" type="submit">Добавить в паддок</button>
+          <button class="btn btn--accent btn--sm" type="submit" id="friendAddBtn">Добавить в паддок</button>
         </form>
       </div>
 
@@ -674,7 +683,6 @@
   <dialog class="track-dialog" id="trackDialog" aria-labelledby="trackDialogTitle" aria-describedby="trackDialogMeta">
     <div class="track-dialog__head">
       <div>
-        <p class="eyebrow">Схема трассы</p>
         <h2 class="track-dialog__title" id="trackDialogTitle">Автодром Интерлагос</h2>
         <p class="track-dialog__meta" id="trackDialogMeta">4.309 км · 15 поворотов · 71 круг</p>
       </div>
@@ -699,7 +707,6 @@
     <div class="modal__dialog" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle" aria-describedby="profileModalDesc" tabindex="-1" data-step="welcome">
       <div class="modal__head">
         <div>
-          <p class="eyebrow" id="profileModalEyebrow">Вход в паддок</p>
           <h2 class="modal__title" id="profileModalTitle">Вход в паддок</h2>
         </div>
         <button class="icon-btn" type="button" id="closeProfileBtn" aria-label="Закрыть окно профиля" data-close-modal="profileModal">
@@ -756,9 +763,15 @@
             <span class="field__error" id="emailError" role="alert" hidden></span>
           </label>
 
-          <label class="field">
+          <label class="field field--password">
             <span class="field-label">Пароль</span>
-            <input class="input" type="password" id="emailPasswordInput" name="password" placeholder="••••••••" autocomplete="current-password" required aria-describedby="emailPasswordHint emailPasswordError" aria-invalid="false">
+            <span class="field__control">
+              <input class="input" type="password" id="emailPasswordInput" name="password" placeholder="••••••••" autocomplete="current-password" required aria-describedby="emailPasswordHint emailPasswordError" aria-invalid="false">
+              <button class="pw-toggle" type="button" data-pw-toggle="emailPasswordInput" aria-label="Показать пароль" aria-pressed="false">
+                <svg class="icon pw-toggle__icon pw-toggle__icon--on" aria-hidden="true"><use href="#i-eye"></use></svg>
+                <svg class="icon pw-toggle__icon pw-toggle__icon--off" aria-hidden="true"><use href="#i-eye-off"></use></svg>
+              </button>
+            </span>
             <span class="field__hint" id="emailPasswordHint">Минимум 8 символов.</span>
             <span class="field__error" id="emailPasswordError" role="alert" hidden></span>
           </label>
@@ -866,15 +879,27 @@
             Задать пароль для быстрого входа
           </button>
           <form id="passwordForm" novalidate hidden>
-            <label class="field">
+            <label class="field field--password">
               <span class="field-label">Новый пароль</span>
-              <input class="input" type="password" id="newPasswordInput" name="newPassword" placeholder="••••••••" autocomplete="new-password" aria-describedby="newPasswordHint newPasswordError" aria-invalid="false">
+              <span class="field__control">
+                <input class="input" type="password" id="newPasswordInput" name="newPassword" placeholder="••••••••" autocomplete="new-password" aria-describedby="newPasswordHint newPasswordError" aria-invalid="false">
+                <button class="pw-toggle" type="button" data-pw-toggle="newPasswordInput" aria-label="Показать пароль" aria-pressed="false">
+                  <svg class="icon pw-toggle__icon pw-toggle__icon--on" aria-hidden="true"><use href="#i-eye"></use></svg>
+                  <svg class="icon pw-toggle__icon pw-toggle__icon--off" aria-hidden="true"><use href="#i-eye-off"></use></svg>
+                </button>
+              </span>
               <span class="field__hint" id="newPasswordHint">Если вы входили по ссылке, задайте пароль — дальше можно входить быстрее.</span>
               <span class="field__error" id="newPasswordError" role="alert" hidden></span>
             </label>
-            <label class="field">
+            <label class="field field--password">
               <span class="field-label">Повторите пароль</span>
-              <input class="input" type="password" id="repeatPasswordInput" name="repeatPassword" placeholder="••••••••" autocomplete="new-password" aria-describedby="repeatPasswordError" aria-invalid="false">
+              <span class="field__control">
+                <input class="input" type="password" id="repeatPasswordInput" name="repeatPassword" placeholder="••••••••" autocomplete="new-password" aria-describedby="repeatPasswordError" aria-invalid="false">
+                <button class="pw-toggle" type="button" data-pw-toggle="repeatPasswordInput" aria-label="Показать пароль" aria-pressed="false">
+                  <svg class="icon pw-toggle__icon pw-toggle__icon--on" aria-hidden="true"><use href="#i-eye"></use></svg>
+                  <svg class="icon pw-toggle__icon pw-toggle__icon--off" aria-hidden="true"><use href="#i-eye-off"></use></svg>
+                </button>
+              </span>
               <span class="field__error" id="repeatPasswordError" role="alert" hidden></span>
             </label>
             <div class="modal__actions">
@@ -895,7 +920,7 @@
   <div class="race-popover" id="racePanel" hidden>
     <label class="sr-only" for="raceSearch">Поиск этапа сезона</label>
     <input class="race-popover__search" id="raceSearch" type="text" placeholder="Поиск: город, трасса, R##" autocomplete="off">
-    <div class="race-popover__list" id="raceListbox" role="listbox" aria-label="Этапы сезона 2026"></div>
+    <div class="race-popover__list" id="racesList" role="listbox" aria-label="Этапы сезона 2026"></div>
   </div>
 
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="false"></div>
@@ -909,10 +934,9 @@
   <script src="js/storage.js"></script>
   <script src="js/config.js"></script>
   <script src="js/vendor/supabase-js.js"></script>
-  <!-- Живой слой паддока: официальный SDK @supabase/supabase-js@2.
-       Скрипт не блокирует разбор страницы; если CDN недоступен, используется
-       локальная копия выше, а без ключей приложение работает на localStorage. -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <!-- Официальный SDK @supabase/supabase-js@2 лежит локально: внешних CDN
+       в приложении нет, скрипт не блокирует разбор страницы, а без ключей
+       из js/config.js приложение работает на localStorage. -->
   <script>
     /*
      * Ключи Supabase публикуются из локальной конфигурации js/config.js

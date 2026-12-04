@@ -429,7 +429,7 @@
       return haystack.indexOf(filter) >= 0;
     });
 
-    el.raceListbox.innerHTML = matches.length
+    el.racesList.innerHTML = matches.length
       ? matches.map(function (race) {
           var selected = race.id === selectedId;
           return '' +
@@ -457,7 +457,7 @@
   }
 
   function raceOptionButtons() {
-    return $all('[data-race-id]', el.raceListbox);
+    return $all('[data-race-id]', el.racesList);
   }
 
   function positionRacePanel() {
@@ -499,7 +499,7 @@
     positionRacePanel();
     el.raceSearch.focus();
 
-    var selected = el.raceListbox.querySelector('[aria-selected="true"]');
+    var selected = el.racesList.querySelector('[aria-selected="true"]');
     if (selected) selected.scrollIntoView({ block: 'nearest' });
   }
 
@@ -539,7 +539,6 @@
     el.gpRound.textContent = race.round;
     el.gpFormat.textContent = race.format;
     el.gpWeekend.textContent = race.weekendLabel;
-    el.gpSeason.textContent = DATA.season;
     el.gpTitle.textContent = race.nameRu;
     el.gpNameEn.textContent = race.nameEn;
     el.gpCircuit.textContent = race.circuit;
@@ -1760,14 +1759,12 @@
 
     if (step === 'welcome') {
       return {
-        eyebrow: 'Вход в паддок',
         title: 'Вход в паддок',
         desc: 'Войдите по e-mail и паролю, создайте аккаунт или запросите ссылку без пароля. Или продолжите как гость — данные останутся в браузере.'
       };
     }
     if (step === 'email') {
       return {
-        eyebrow: 'Шаг 1 из 3',
         title: state.authMode === 'signup' ? 'Создать аккаунт' : 'Ваш e-mail',
         desc: state.authMode === 'signup'
           ? 'Задайте e-mail и пароль. Если в Supabase включено подтверждение почты, пришлём письмо со ссылкой.'
@@ -1776,20 +1773,17 @@
     }
     if (step === 'code') {
       return {
-        eyebrow: 'Шаг 2 из 3',
         title: 'Код из письма',
         desc: 'Введите шесть цифр из письма или откройте ссылку в этом браузере — вход произойдёт автоматически.'
       };
     }
     if (step === 'confirm') {
       return {
-        eyebrow: 'Шаг 2 из 3',
         title: 'Подтвердите почту',
         desc: 'Аккаунт создан, но Supabase просит подтвердить e-mail. Откройте ссылку из письма в этом браузере.'
       };
     }
     return {
-      eyebrow: firstRunProfile ? 'Шаг 3 из 3' : 'Профиль болельщика',
       title: firstRunProfile ? 'Профиль в паддоке' : 'Изменить профиль',
       desc: firstRunProfile
         ? 'E-mail подтверждён. Укажите @ник в Telegram, имя и любимую команду — после этого включится синхронизация.'
@@ -1839,7 +1833,6 @@
     el.confirmStep.hidden = step !== 'confirm';
     el.profileStep.hidden = step !== 'profile';
 
-    el.profileModalEyebrow.textContent = copy.eyebrow;
     el.profileModalTitle.textContent = copy.title;
     el.profileModalDesc.textContent = copy.desc;
 
@@ -2583,6 +2576,54 @@
     return true;
   }
 
+  /* Собственные прогнозы демо-друзей. Это запасной вариант для пустой базы:
+     у каждого друга своя тройка, и она никогда не совпадает с официальным
+     подиумом этапа — иначе прогноз друга можно было бы спутать с итогом. */
+  var PAD_DEMO_PREDICTIONS = {
+    '@alex_live': { p1: 'norris', p2: 'russell', p3: 'piastri' },
+    '@maya_onboard': { p1: 'verstappen', p2: 'leclerc', p3: 'alonso' },
+    '@danya_f1': { p1: 'hamilton', p2: 'hadjar', p3: 'colapinto' }
+  };
+
+  /* Официальный подиум этапа — только для блока «Подиум гонки». Друзьям
+     он не подставляется никогда: прогноз друга берётся из строки
+     paddock_predictions, а у демо-друзей — из своих троек выше. */
+  function padOfficialPodium() {
+    var race = currentRace();
+    var results = (race && race.results) || [];
+    return results.map(function (entry) {
+      return entry && entry.driverId;
+    });
+  }
+
+  function padSameOrder(first, second) {
+    if (!first || !second || first.length !== second.length) return false;
+    for (var i = 0; i < first.length; i++) {
+      if (first[i] !== second[i]) return false;
+    }
+    return true;
+  }
+
+  /* Собственный прогноз друга на текущий этап — из paddock_predictions. */
+  function padFriendPrediction(friend) {
+    var handle = padHandle(friend.tg);
+    var row = handle ? PAD.predictions[handle] : null;
+    if (row && row.p1 && row.p2 && row.p3) {
+      return { p1: row.p1, p2: row.p2, p3: row.p3 };
+    }
+
+    /* Записи за этап нет — у реального друга это пустое состояние,
+       у демо-друга — собственная тройка, если она не совпадает с итогом. */
+    if (friend.mock) {
+      var demo = handle ? PAD_DEMO_PREDICTIONS[handle] : null;
+      if (demo) {
+        var demoOrder = [demo.p1, demo.p2, demo.p3];
+        if (!padSameOrder(demoOrder, padOfficialPodium())) return demo;
+      }
+    }
+    return null;
+  }
+
   function padIsFriend(handle) {
     return state.friends.some(function (friend) {
       return padHandle(friend.tg) === handle;
@@ -2617,14 +2658,6 @@
     var row = handle ? PAD.profiles[handle] : null;
     if (row && row.status && FRIEND_META[row.status]) return row.status;
     return friend.status && FRIEND_META[friend.status] ? friend.status : 'live';
-  }
-
-  /* Собственный прогноз друга на текущий этап — из paddock_predictions. */
-  function padFriendPrediction(friend) {
-    var handle = padHandle(friend.tg);
-    var row = handle ? PAD.predictions[handle] : null;
-    if (!row || !row.p1 || !row.p2 || !row.p3) return null;
-    return { p1: row.p1, p2: row.p2, p3: row.p3 };
   }
 
   /* Плашки P1–P3 по прогнозу друга: позиция, имя пилота и его номер.
@@ -2988,7 +3021,6 @@
     picker.root.classList.add('has-value');
     picker.valueEl.innerHTML = '' +
       '<span class="driver-select__driver">' +
-        '<i class="driver-select__bar" aria-hidden="true" style="background:' + esc(team.accent) + '"></i>' +
         '<span class="driver-select__number">' + esc(driver.number) + '</span>' +
         '<span class="driver-select__name">' + esc(driverName(driver)) + '</span>' +
         '<span class="driver-select__team">' + esc(team.name) + '</span>' +
@@ -3222,7 +3254,6 @@
     el.gpRound = $('#gpRound');
     el.gpFormat = $('#gpFormat');
     el.gpWeekend = $('#gpWeekend');
-    el.gpSeason = $('#gpSeason');
     el.gpTitle = $('#gpTitle');
     el.gpNameEn = $('#gpNameEn');
     el.gpCircuit = $('#gpCircuit');
@@ -3237,7 +3268,7 @@
     el.raceSelectName = $('#raceSelectName');
     el.racePanel = $('#racePanel');
     el.raceSearch = $('#raceSearch');
-    el.raceListbox = $('#raceListbox');
+    el.racesList = $('#racesList');
     el.prevRaceBtn = $('#prevRaceBtn');
     el.nextRaceBtn = $('#nextRaceBtn');
     el.gpRoundMark = $('#gpRoundMark');
@@ -3327,7 +3358,6 @@
     el.paddockIdCancel = $('#paddockIdCancel');
 
     el.profileModal = $('#profileModal');
-    el.profileModalEyebrow = $('#profileModalEyebrow');
     el.profileModalTitle = $('#profileModalTitle');
     el.profileModalDesc = $('#profileModalDesc');
     el.authStepper = $('#authStepper');
@@ -3479,6 +3509,20 @@
     });
     el.repeatPasswordInput.addEventListener('input', function () {
       clearFieldError(el.repeatPasswordInput, el.repeatPasswordError);
+    });
+
+    /* Показать/скрыть пароль: своя кнопка «глазок» у каждого поля.
+       Нативный индикатор браузера спрятан в CSS, поэтому состояние
+       переключаем здесь и держим подпись для скринридеров. */
+    $all('[data-pw-toggle]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var input = document.getElementById(button.dataset.pwToggle);
+        if (!input) return;
+        var visible = input.type === 'text';
+        input.type = visible ? 'password' : 'text';
+        button.setAttribute('aria-pressed', String(!visible));
+        button.setAttribute('aria-label', visible ? 'Показать пароль' : 'Скрыть пароль');
+      });
     });
 
     el.codeInput.addEventListener('input', function () {
@@ -3634,14 +3678,14 @@
       }
     });
 
-    el.raceListbox.addEventListener('click', function (event) {
+    el.racesList.addEventListener('click', function (event) {
       var option = event.target.closest('[data-race-id]');
       if (!option) return;
       selectRace(option.dataset.raceId);
       closeRaceDropdown(true);
     });
 
-    el.raceListbox.addEventListener('keydown', function (event) {
+    el.racesList.addEventListener('keydown', function (event) {
       var options = raceOptionButtons();
       var focusedIndex = options.indexOf(document.activeElement);
 

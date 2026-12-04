@@ -16,6 +16,9 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+playwright-report/
+test-results/
+blob-report/
 
 # Локальное окружение и секреты
 .env

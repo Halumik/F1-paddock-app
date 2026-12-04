@@ -594,6 +594,47 @@ ol, ul { list-style: none; }
 }
 .input.is-invalid { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.12); }
 
+/* Поле пароля: нативный индикатор браузера прячем, показ/скрытие — свой.
+   Скрытый «глазок» Edge/Chrome мешал читать подпись и дублировал нашу
+   кнопку, поэтому убираем его принудительно. */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear,
+input[type="password"]::-webkit-credentials-auto-fill-button {
+  display: none !important;
+}
+input[type="password"] { padding-right: 42px; }
+
+.field--password { position: relative; }
+.field__control { position: relative; display: block; width: 100%; }
+
+.pw-toggle {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary, var(--text-muted));
+  cursor: pointer;
+  transition: color 0.16s var(--ease), background 0.16s var(--ease);
+}
+.pw-toggle:hover { color: var(--text); background: var(--white-06); }
+.pw-toggle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18);
+}
+.pw-toggle .icon { width: 18px; height: 18px; color: currentColor; stroke: currentColor; }
+.pw-toggle__icon--off { display: none; }
+.pw-toggle[aria-pressed="true"] .pw-toggle__icon--on { display: none; }
+.pw-toggle[aria-pressed="true"] .pw-toggle__icon--off { display: block; }
+
 select.input,
 .select {
   padding-right: 38px;
@@ -2502,8 +2543,8 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   transition: transform 0.16s var(--ease);
 }
 .driver-select.is-open .driver-select__chevron { transform: translateY(-50%) rotate(180deg); }
-/* Отступ слева от полоски равен зазору после номера, чтобы число стояло
-   по центру между полоской и именем пилота. */
+/* Рядом с номером пилота нет цветной полоски команды: в плашке P1–P3
+   остаётся только номер, имя и команда текстом. */
 .driver-select__driver {
   display: flex;
   align-items: center;
@@ -2511,7 +2552,6 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   width: 100%;
   min-width: 0;
 }
-.driver-select__bar { width: 3px; height: 18px; border-radius: 2px; flex: none; }
 .driver-select__number {
   width: 22px;
   flex: none;
@@ -2877,12 +2917,14 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   display: flex;
   flex-direction: column;
   gap: 6px;
+  width: 100%;
   margin-bottom: 13px;
 }
 .friend-chip {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  width: 100%;
   max-width: 100%;
   padding: 4px 8px;
   border: 1px solid var(--border);
@@ -3679,7 +3721,7 @@ body.modal-open { overflow: hidden; }
 @media (min-width: 561px) and (max-width: 1020px) {
   .friend-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .friend-card:last-child:nth-child(odd) .friend-card__state { max-width: 68%; }
-  .friend-card:last-child:nth-child(odd) .friend-chips { max-width: 68%; }
+  .friend-card:last-child:nth-child(odd) .friend-chips { width: 100%; }
   .friend-card:last-child:nth-child(odd) .friend-card__action { justify-content: flex-start; }
   .friend-card:last-child:nth-child(odd) .friend-card__action .btn { flex: 0 1 230px; }
   .friend-card:last-child:nth-child(odd) .friend-card__remove { margin-left: auto; }
