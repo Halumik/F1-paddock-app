@@ -289,6 +289,8 @@ config.js ──► cloud.js (Auth + PostgREST; выключен без url/anon
 
 Серверная схема: таблицы `profiles`, `user_status`, `user_prefs`, `predictions`, `race_session_marks`, `friends`; RLS по `auth.uid()`; RPC `bootstrap_profile` и `is_handle_available`. `profiles.telegram_handle` уникален, `team_id` ссылается на справочник команд, `predictions`/`race_session_marks`/`friends` привязаны к `user_id`/`owner_id`.
 
+**Слой паддока (`js/app.js`, раздел PAD).** Отдельный клиент Supabase (`padClient()`) работает по тем же `url`/`anonKey`, но с той же сессией: `storageKey: STORE.AUTH_KEY` (`f1_auth`), `persistSession: true`, `autoRefreshToken: false`, `detectSessionInUrl: false`. Таблицы `paddock_profiles` и `paddock_predictions` — витрина паддока; чтение общее (`to anon, authenticated`), а **запись привязана к аккаунту**: `padUserId()` берёт `auth.uid()` из сессии, в payload идёт `user_id`, а политики RLS в `supabase/schema.sql` проверяют `auth.uid() = user_id` для `insert`/`update`/`delete`. Гость без сессии публиковать не может — `padPublishProfile()`/`padPublishPrediction()` возвращают `false` и показывают одну спокойную подсказку. Отказ RLS (код `42501`, «row-level security») распознаётся отдельно (`padIsRlsError()`) и не подменяется общим сообщением о недоступности облака.
+
 ---
 
 ## 7. Схема 2 — от нажатия «Зафиксировать прогноз» до записи и результата
@@ -595,6 +597,10 @@ submit #predictionForm → savePrediction → STORE.savePrediction
 `.github/workflows/deploy.yml` — триггеры: push в `main` и `workflow_dispatch`. Шаги: `checkout` → `setup-python` → проверка секретов → генерация `js/config.js` из `SUPABASE_URL` и `SUPABASE_ANON_KEY` (структура как в `js/config.example.js`) → `pip install -r requirements.txt` и `playwright install --with-deps chromium` → фоновый `python -m http.server 5173 --bind 127.0.0.1` → `pytest` → подготовка `_site` (`index.html`, `css/`, `js/`, `assets/`, `.nojekyll`) → `actions/configure-pages` → `actions/upload-pages-artifact` → `actions/deploy-pages`.
 
 Деплой выполняется только после успешных тестов (`if: success()`). Секреты репозитория: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SMOKE_TEST_EMAIL`, `SMOKE_TEST_PASSWORD` — все четыре обязательны, иначе пайплайн падает на старте. `js/config.js` в `.gitignore`, поэтому в публикуемый артефакт попадает только сгенерированная версия.
+
+Job `smoke` идёт после `deploy` и проверяет уже опубликованную сборку по публичному HTTPS-адресу (`BASE_URL` = выход `deploy`). Перед запуском тестов шаг «Wait for GitHub Pages to respond» опрашивает страницу через `curl` до 30 секунд и ждёт HTTP 200 — после деплоя CDN отвечает не сразу, и без ожидания тест падал бы на кеше. Затем `npx playwright test tests/smoke.spec.js --reporter=list`; набор «вход по e-mail и синхронизация» получает `SMOKE_TEST_EMAIL` и `SMOKE_TEST_PASSWORD` из секретов и пропускается, если их нет.
+
+Отдельный набор на Node — `tests/smoke.spec.js` (`playwright.config.js`, адрес из `BASE_URL`): публичная сборка без аккаунта (загрузка, блоки страницы, тема, консоль, кнопка «глазок») и аутентифицированный набор (вход по e-mail и паролю → смена статуса уикенда → отметка сессии → `page.reload()` → проверка, что вход, статус и отметка сохранились). Креды берутся только из `SMOKE_TEST_EMAIL`/`SMOKE_TEST_PASSWORD`, в файле их нет и в логах они не печатаются. В Playwright адрес страницы задаётся как `'./'`: абсолютный `'/'` отрезал бы подпуть `/F1-paddock-app/` из `baseURL` и приводил к 404 на корне домена.
 
 ---
 

@@ -2708,6 +2708,7 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
  font-variant-numeric: tabular-nums;
 }
 .saved-prediction__title { margin: 10px 0 7px; font-size: var(--fs-14); font-weight: 700; }
+.saved-prediction__score { margin: 0 0 10px; }
 .saved-podium { display: flex; flex-direction: column; }
 .saved-podium__row {
   display: grid;
@@ -2910,6 +2911,29 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
   line-height: 1.45;
 }
 
+/* Очки в паддоке: +5 за точное место, +2 за пилота в топ-3. Бейдж появляется
+   только там, где итоги этапа уже открыты, и никогда — у друга в режиме
+   «Без спойлеров». */
+.score-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid rgba(61, 220, 132, 0.24);
+  border-radius: 999px;
+  background: var(--live-soft);
+  color: var(--live);
+  font-size: var(--fs-09);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.score-badge .icon { width: 13px; height: 13px; flex: none; }
+.score-badge__value { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.score-badge__label { color: var(--text-dim); font-weight: 600; letter-spacing: 0; }
+.friend-card__score { margin: -6px 0 12px; }
+
 /* Плашки P1–P3 в карточке друга: строго друг под другом, одна колонка.
    Позиция, пилот и его номер — в одной строке; цифры моно с табличными
    значениями, чтобы позиции выравнивались по колонке. */
@@ -3071,6 +3095,11 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 }
 .paddock-search__field .input { padding-left: 36px; }
 .paddock-search .btn { flex: none; }
+
+/* Кнопка «Скопировать ссылку-приглашение»: вторая по важности кнопка паддока,
+   поэтому вторичная по тону и не перетягивает внимание на себя. */
+.paddock-invite { flex: none; }
+.paddock-invite .icon { width: 15px; height: 15px; }
 
 /* Живые совпадения по поиску: уже добавленные друзья и профили из базы. */
 .paddock-results {
@@ -3843,6 +3872,9 @@ body.modal-open { overflow: hidden; }
   .profile-chip__info strong { max-width: 64px; }
   .profile-chip__account { gap: 6px; }
   .team-tag { font-size: var(--fs-08-5); }
+  /* Кнопка приглашения на всю ширину: длинная подпись не должна выпирать
+     за экран на 360 px. */
+  .paddock-invite { width: 100%; justify-content: center; }
   .gp-title { font-size: clamp(20px, 6.6vw, 28px); }
   .gp-card__topline .tag--ghost { display: none; }
   .gp-circuit { font-size: var(--fs-10-5); }

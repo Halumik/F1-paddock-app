@@ -1008,6 +1008,21 @@
       return;
     }
 
+    if (reason === 'password-recovery') {
+      /* Возврат по ссылке восстановления: профиль уже подтверждён, осталось
+         задать новый пароль — открываем профиль и форму пароля. */
+      refreshFromStore();
+      renderFromStore();
+      openProfileModal('edit');
+      goToAuthStep('profile');
+      togglePasswordForm();
+      window.setTimeout(function () {
+        if (el.newPasswordInput) el.newPasswordInput.focus();
+      }, 80);
+      toast('Ссылка для восстановления принята. Задайте новый пароль.', 'info', { icon: 'lock' });
+      return;
+    }
+
     if (reason === 'needs-profile') {
       state.needsProfile = true;
       state.authEmail = status.email || state.authEmail || '';
@@ -2093,6 +2108,43 @@
     toast('Код и ссылка для входа отправлены на ' + address + '.', 'info', { icon: 'mail' });
   }
 
+  /* Восстановление пароля: письмо со ссылкой возвращает пользователя на
+     текущий origin + pathname — туда же, откуда он ушёл. */
+  async function handleForgotPassword() {
+    var address = normalizeEmail(el.emailInput.value);
+    clearFieldError(el.emailInput, el.emailError);
+
+    if (!address) {
+      setFieldError(el.emailInput, el.emailError, 'Укажите e-mail, на который прислать ссылку для восстановления.');
+      return;
+    }
+    if (!cloudEnabled()) {
+      setFieldError(el.emailInput, el.emailError, 'Восстановление пароля недоступно: Supabase не настроен.');
+      return;
+    }
+
+    /* Восстановление имеет смысл только для существующего аккаунта. */
+    if (state.authMode !== 'signin') {
+      state.authMode = 'signin';
+      renderAuthMode();
+    }
+
+    setBusy(el.forgotPasswordBtn, true);
+    var result = await CLOUD.sendPasswordReset(address);
+    setBusy(el.forgotPasswordBtn, false);
+
+    if (!result.ok) {
+      setFieldError(el.emailInput, el.emailError, result.message || 'Не удалось отправить ссылку. Попробуйте ещё раз.');
+      return;
+    }
+
+    el.emailPasswordInput.value = '';
+    toast('Ссылка для восстановления отправлена на ' + address + '.', 'info', {
+      icon: 'mail',
+      duration: 7000
+    });
+  }
+
   async function handleResendConfirmation() {
     var address = state.authEmail || state.cloudEmail;
     if (!address) {
@@ -2412,12 +2464,47 @@
     if (!factory || typeof factory.createClient !== 'function') return null;
     try {
       PAD.client = factory.createClient(url, key, {
-        auth: { persistSession: false, autoRefreshToken: false }
+        auth: {
+          /* Та же сессия, что у основного клиента (ключ f1_auth): запись в
+             паддок идёт от авторизованного пользователя, и RLS проверяет
+             auth.uid() именно этой сессии. Обновление токена остаётся за
+             основным клиентом — этот только читает сессию. */
+          storageKey: STORE.AUTH_KEY,
+          persistSession: true,
+          autoRefreshToken: false,
+          detectSessionInUrl: false
+        }
       });
     } catch (error) {
       PAD.client = null;
     }
     return PAD.client;
+  }
+
+  /* Текущий пользователь паддока. Запись в paddock_profiles и
+     paddock_predictions идёт только от авторизованного пользователя: иначе
+     любой гость с публичным anon-ключом переписал бы чужую строку по
+     @username. Политики RLS проверяют то же самое на сервере. */
+  async function padUserId() {
+    var client = padClient();
+    if (!client) return '';
+    try {
+      var result = await client.auth.getUser();
+      if (result.error || !result.data || !result.data.user) return '';
+      return result.data.user.id || '';
+    } catch (error) {
+      return '';
+    }
+  }
+
+  /* Отказ политики RLS: сервер не пропустил запись. Молчать об этом нельзя —
+     пользователь должен понимать, почему его статус не опубликован. */
+  function padIsRlsError(error) {
+    if (!error) return false;
+    if (error.code === '42501') return true;
+    return /row-level security|permission denied|violates row-level/i.test(
+      String(error.message || error)
+    );
   }
 
   function padErrorText(error) {
@@ -2439,8 +2526,14 @@
   async function padPublishProfile() {
     var client = padClient();
     if (!client || !PAD.username) return false;
+    var userId = await padUserId();
+    if (!userId) {
+      padNotice('Войдите в аккаунт, чтобы публиковать свой статус в паддоке.');
+      return false;
+    }
     var payload = {
       username: PAD.username,
+      user_id: userId,
       display_name: PAD.displayName,
       status: state.status.mode,
       updated_at: new Date().toISOString()
@@ -2452,13 +2545,25 @@
         .maybeSingle();
       if (existing.error) throw existing.error;
       var result = existing.data
-        ? await client.from(PAD_TABLES.profiles).update(payload).eq('username', PAD.username)
-        : await client.from(PAD_TABLES.profiles).insert(payload);
+        ? await client.from(PAD_TABLES.profiles)
+            .update(payload)
+            .eq('username', PAD.username)
+            .eq('user_id', userId)
+            .select('username')
+        : await client.from(PAD_TABLES.profiles).insert(payload).select('username');
       if (result.error) throw result.error;
+      if (existing.data && (!result.data || !result.data.length)) {
+        padNotice('@username ' + PAD.username + ' уже занят другим аккаунтом.');
+        return false;
+      }
       PAD.ready = true;
       return true;
     } catch (error) {
-      padNotice('Облако паддока недоступно: ' + padErrorText(error));
+      if (padIsRlsError(error)) {
+        padNotice('Запись отклонена политикой безопасности (RLS): войдите в аккаунт и обновите профиль паддока.');
+      } else {
+        padNotice('Облако паддока недоступно: ' + padErrorText(error));
+      }
       return false;
     }
   }
@@ -2467,9 +2572,15 @@
   async function padPublishPrediction(values) {
     var client = padClient();
     if (!client || !PAD.username) return false;
+    var userId = await padUserId();
+    if (!userId) {
+      padNotice('Войдите в аккаунт, чтобы публиковать прогноз в паддоке.');
+      return false;
+    }
     var round = currentRace().id;
     var payload = {
       username: PAD.username,
+      user_id: userId,
       round: round,
       p1: values.p1,
       p2: values.p2,
@@ -2484,13 +2595,20 @@
         .maybeSingle();
       if (existing.error) throw existing.error;
       var result = existing.data
-        ? await client.from(PAD_TABLES.predictions).update(payload)
-            .eq('username', PAD.username).eq('round', round)
+        ? await client.from(PAD_TABLES.predictions)
+            .update(payload)
+            .eq('username', PAD.username)
+            .eq('round', round)
+            .eq('user_id', userId)
         : await client.from(PAD_TABLES.predictions).insert(payload);
       if (result.error) throw result.error;
       return true;
     } catch (error) {
-      padNotice('Прогноз не отправлен в облако: ' + padErrorText(error));
+      if (padIsRlsError(error)) {
+        padNotice('Прогноз отклонён политикой безопасности (RLS): войдите в аккаунт.');
+      } else {
+        padNotice('Прогноз не отправлен в облако: ' + padErrorText(error));
+      }
       return false;
     }
   }
@@ -2591,9 +2709,56 @@
   function padOfficialPodium() {
     var race = currentRace();
     var results = (race && race.results) || [];
-    return results.map(function (entry) {
-      return entry && entry.driverId;
+    return results.slice()
+      .sort(function (a, b) { return (a.position || 0) - (b.position || 0); })
+      .map(function (entry) {
+        return entry && entry.driverId;
+      })
+      .filter(Boolean);
+  }
+
+  /* Очки в паддоке: +5 за точное место прогноза, +2 за пилота в топ-3.
+     Считаем по официальному подиуму завершённого этапа. */
+  function padPodiumPoints(prediction, official) {
+    if (!prediction || !official || !official.length) return null;
+    var keys = ['p1', 'p2', 'p3'];
+    var points = 0;
+    var exact = 0;
+
+    keys.forEach(function (key, index) {
+      var guess = prediction[key];
+      if (!guess) return;
+      if (official[index] === guess) {
+        points += 5;
+        exact += 1;
+      } else if (official.indexOf(guess) >= 0) {
+        points += 2;
+      }
     });
+
+    return { points: points, exact: exact };
+  }
+
+  /* Очки видны только там, где пользователю уже открыты итоги этапа: гонка
+     отмечена просмотренной и выключен режим «Без спойлеров». Иначе бейдж
+     выдавал бы результат, который ещё скрыт. */
+  function podiumPointsVisible() {
+    var race = currentRace();
+    if (!hasOfficialResults(race)) return false;
+    if (!raceWatched(race)) return false;
+    return state.status.mode !== 'recording';
+  }
+
+  /* Аккуратный бейдж с очками: кубок, число и подпись. */
+  function scoreBadge(score, extraClass) {
+    if (!score) return '';
+    return '' +
+      '<span class="score-badge' + (extraClass ? ' ' + extraClass : '') + '"' +
+        ' title="За точное место — 5 очков, за пилота в топ-3 — 2 очка">' +
+        icon('trophy') +
+        '<span class="score-badge__value">' + score.points + '</span>' +
+        '<span class="score-badge__label">очков в паддоке</span>' +
+      '</span>';
   }
 
   function padSameOrder(first, second) {
@@ -2641,13 +2806,20 @@
     }
     renderPaddockIdentity();
 
-    if (!padClient()) return;
+    if (!padClient()) {
+      padOfferInvite();
+      return;
+    }
     padPull().then(function (ok) {
-      if (!ok) return;
+      if (!ok) {
+        padOfferInvite();
+        return;
+      }
       padEnsureDemoFriends();
       renderFriends();
       /* Своя строка в paddock_profiles: статус и имя видны друзьям сразу. */
       padPublishProfile();
+      padOfferInvite();
     });
   }
 
@@ -2709,6 +2881,15 @@
           (status === 'recording' ? ' id="lock-' + esc(friend.id) + '"' : '') +
           '>' + esc(status === 'recording' ? meta.state : 'Прогноз на этап ещё не сделан') + '</p>';
 
+    /* Очки друга показываем там же, где открыты итоги, и только если друг
+       не в режиме «Без спойлеров»: иначе это был бы спойлер. */
+    var friendScore = prediction && status !== 'recording' && podiumPointsVisible()
+      ? padPodiumPoints(prediction, padOfficialPodium())
+      : null;
+    var scoreBlock = friendScore
+      ? '<div class="friend-card__score">' + scoreBadge(friendScore, 'score-badge--friend') + '</div>'
+      : '';
+
     return '' +
       '<article class="friend-card' + (isNew ? ' is-new' : '') + '" data-status="' + status + '" data-friend-id="' + esc(friend.id) + '">' +
         '<div class="friend-card__top">' +
@@ -2720,6 +2901,7 @@
           '<span class="friend-badge" data-status="' + status + '"><span class="friend-dot" aria-hidden="true"></span>' + meta.label + '</span>' +
         '</div>' +
         body +
+        scoreBlock +
         '<div class="friend-card__action">' +
           action +
           '<button class="icon-btn icon-btn--danger friend-card__remove" type="button" data-remove-friend="' + esc(friend.id) + '" aria-label="Удалить ' + esc(friend.name) + ' из паддока" title="Удалить друга">' +
@@ -2909,6 +3091,114 @@
   function showFriendError(message) {
     el.friendError.textContent = message;
     el.friendError.hidden = false;
+  }
+
+  /* ------------------------------------------------- ссылка-приглашение */
+
+  /* Ссылка-приглашение: адрес текущей страницы с параметром ?friend=@username.
+     Ник в ссылке — публичное поле паддока, а не учётные данные. */
+  function padInviteUrl() {
+    if (!PAD.username) return '';
+    var base = window.location.origin + window.location.pathname;
+    return base + '?friend=' + encodeURIComponent(PAD.username);
+  }
+
+  /* Копирование без Clipboard API (например, в http без secure context). */
+  function padCopyFallback(text) {
+    var area = null;
+    try {
+      area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', 'readonly');
+      area.style.position = 'fixed';
+      area.style.top = '-1000px';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(area);
+      return ok;
+    } catch (error) {
+      if (area && area.parentNode) area.parentNode.removeChild(area);
+      return false;
+    }
+  }
+
+  async function copyInviteLink() {
+    if (!PAD.username) {
+      toast('Сначала задайте свой @username в паддоке.', 'warn', { icon: 'warning' });
+      openPaddockIdentityForm();
+      return;
+    }
+
+    var url = padInviteUrl();
+    var copied = false;
+
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      }
+    } catch (error) {
+      copied = false;
+    }
+    if (!copied) copied = padCopyFallback(url);
+
+    if (copied) {
+      toast('Ссылка-приглашение скопирована: ' + PAD.username + '.', 'success', { icon: 'check' });
+    } else {
+      toast('Скопируйте ссылку вручную: ' + url, 'info', { icon: 'info', duration: 9000 });
+    }
+  }
+
+  /* Ник из адресной строки: ?friend=@username. */
+  function padHandleFromQuery() {
+    try {
+      var params = new URLSearchParams(window.location.search || '');
+      var raw = params.get('friend');
+      return raw ? padHandle(raw) : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
+  /* Параметр убирается из адреса, чтобы перезагрузка не повторяла подсказку. */
+  function padClearQueryParam() {
+    try {
+      if (!window.history || typeof window.history.replaceState !== 'function') return;
+      var url = window.location.origin + window.location.pathname + window.location.hash;
+      window.history.replaceState({}, '', url);
+    } catch (error) {
+      /* Параметр останется в адресе — на работу это не влияет. */
+    }
+  }
+
+  /* Приглашение по ссылке: друга предлагаем добавить в паддок одной кнопкой.
+     Добавление подтверждается пользователем — молчаливых правок не делаем. */
+  function padOfferInvite() {
+    var handle = padHandleFromQuery();
+    if (!handle) return;
+    padClearQueryParam();
+
+    if (handle === PAD.username) {
+      toast('Это ссылка-приглашение самого паддока.', 'info', { icon: 'info' });
+      return;
+    }
+    if (padIsFriend(handle)) {
+      toast('Этот друг уже в паддоке.', 'info', { icon: 'user' });
+      return;
+    }
+
+    var row = PAD.profiles[handle];
+    var name = (row && row.display_name) || handle.replace(/^@/, '');
+    toast('Вас пригласили в паддок: ' + handle + '.', 'info', {
+      icon: 'user',
+      duration: 12000,
+      action: {
+        label: 'Добавить в паддок',
+        onClick: function () { padAddFriend(handle, name); }
+      }
+    });
   }
 
   function removeFriend(friendId) {
@@ -3118,11 +3408,18 @@
           '<button class="btn btn--ghost btn--sm btn--danger-text" type="button" data-prediction-action="clear">Сбросить</button>' +
         '</div>';
 
+    /* Очки за прогноз считаются только по открытым итогам этапа. */
+    var score = podiumPointsVisible() ? padPodiumPoints(prediction, padOfficialPodium()) : null;
+    var scoreBlock = score
+      ? '<div class="saved-prediction__score">' + scoreBadge(score) + '</div>'
+      : '';
+
     el.savedPrediction.innerHTML = '' +
       '<div class="saved-prediction__head">' +
         '<span class="tag tag--success">' + icon('check') + 'зафиксирован</span>' +
         '<time class="saved-prediction__time">' + esc(formatStamp(prediction.savedAt)) + '</time>' +
       '</div>' +
+      scoreBlock +
       '<div class="saved-podium">' + rows + '</div>' +
       actions;
   }
@@ -3356,6 +3653,7 @@
     el.paddockIdNameInput = $('#paddockIdNameInput');
     el.paddockIdHandleInput = $('#paddockIdHandleInput');
     el.paddockIdCancel = $('#paddockIdCancel');
+    el.copyInviteBtn = $('#copyInviteBtn');
 
     el.profileModal = $('#profileModal');
     el.profileModalTitle = $('#profileModalTitle');
@@ -3376,6 +3674,7 @@
     el.emailPasswordError = $('#emailPasswordError');
     el.emailModeHint = $('#emailModeHint');
     el.magicLinkBtn = $('#magicLinkBtn');
+    el.forgotPasswordBtn = $('#forgotPasswordBtn');
     el.authModeButtons = $all('[data-auth-mode]', el.emailStep);
     el.confirmStep = $('#confirmStep');
     el.confirmEmail = $('#confirmEmail');
@@ -3475,6 +3774,7 @@
     el.emailGuestBtn.addEventListener('click', handleGuestChoice);
     el.emailForm.addEventListener('submit', handleEmailSubmit);
     el.magicLinkBtn.addEventListener('click', handleMagicLink);
+    if (el.forgotPasswordBtn) el.forgotPasswordBtn.addEventListener('click', handleForgotPassword);
     el.authModeButtons.forEach(function (button) {
       button.addEventListener('click', function () {
         state.authMode = button.dataset.authMode === 'signup' ? 'signup' : 'signin';
@@ -4080,6 +4380,8 @@
       padPublishProfile();
       toast('Профиль паддока обновлён.', 'success', { icon: 'user' });
     });
+
+    if (el.copyInviteBtn) el.copyInviteBtn.addEventListener('click', copyInviteLink);
 
     el.friendsGrid.addEventListener('click', function (event) {
       var removeButton = event.target.closest('[data-remove-friend]');

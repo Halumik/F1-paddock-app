@@ -170,6 +170,18 @@
       return;
     }
 
+    /* Возврат по ссылке восстановления пароля: сессия уже есть, осталось
+       задать новый пароль. */
+    if (event === 'PASSWORD_RECOVERY' && session && session.user) {
+      afterSignIn(session.user).then(function () {
+        emit('password-recovery');
+      }).catch(function (error) {
+        setError(error);
+        emit('error');
+      });
+      return;
+    }
+
     if ((event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') && session && session.user) {
       sessionUser = session.user;
       email = session.user.email || '';
@@ -933,6 +945,26 @@
     }
   }
 
+  /* Сброс пароля: письмо со ссылкой возвращает пользователя ровно туда же,
+     откуда он ушёл, — на текущий origin + pathname, без лишних параметров и
+     без чужого домена. */
+  async function sendPasswordReset(address) {
+    if (!isEnabled()) return { ok: true, localOnly: true };
+
+    try {
+      var cloud = ensureClient();
+      if (!cloud) throw new Error('cloud_unavailable');
+      var result = await cloud.auth.resetPasswordForEmail(address, {
+        redirectTo: redirectUrl()
+      });
+      if (result.error) throw result.error;
+      clearError();
+      return { ok: true, email: address };
+    } catch (error) {
+      return authFailure(error);
+    }
+  }
+
   async function updatePassword(password) {
     if (!isEnabled()) return { ok: true, localOnly: true };
     if (!sessionUser) {
@@ -1087,6 +1119,7 @@
     signInWithPassword: signInWithPassword,
     signUpWithPassword: signUpWithPassword,
     resendConfirmation: resendConfirmation,
+    sendPasswordReset: sendPasswordReset,
     updatePassword: updatePassword,
     checkHandle: checkHandle,
     bootstrapProfile: bootstrapProfile,
