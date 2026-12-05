@@ -46,7 +46,9 @@ test.describe('F1 Paddock · публичная сборка', () => {
   test('страница открывается, основные блоки на месте, тема переключается', async ({ page }) => {
     const errors = watchConsole(page);
 
-    const response = await page.goto('/', { waitUntil: 'domcontentloaded' });
+    /* './' вместо '/': абсолютный '/' отрезал бы подпуть проекта из baseURL
+       (https://halumik.github.io/F1-paddock-app/) и ушёл бы в корень домена. */
+    const response = await page.goto('./', { waitUntil: 'domcontentloaded' });
     expect(response, 'страница должна отвечать').not.toBeNull();
     expect(response.status(), 'страница должна отдавать успешный статус').toBeLessThan(400);
 
@@ -92,7 +94,7 @@ test.describe('F1 Paddock · публичная сборка', () => {
 
   test('в модалке входа есть поля пароля и кнопка «глазок»', async ({ page }) => {
     const errors = watchConsole(page);
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.goto('./', { waitUntil: 'domcontentloaded' });
     await dismissOnboarding(page);
 
     await page.locator('#profileButton').click();

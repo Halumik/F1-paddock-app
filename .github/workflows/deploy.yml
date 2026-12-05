@@ -212,6 +212,23 @@ jobs:
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
 
+      - name: Wait for GitHub Pages to respond
+        env:
+          BASE_URL: ${{ needs.deploy.outputs.page_url }}
+        run: |
+          url="${BASE_URL%/}/"
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$url" || true)
+            if [ "$code" = "200" ]; then
+              echo "Страница доступна: $url (HTTP $code)"
+              exit 0
+            fi
+            echo "Ожидание готовности $url: попытка $i/30, HTTP ${code:-нет ответа}"
+            sleep 1
+          done
+          echo "::error::Страница не ответила HTTP 200 за 30 секунд: $url"
+          exit 1
+
       - name: Run smoke tests
         env:
           BASE_URL: ${{ needs.deploy.outputs.page_url }}

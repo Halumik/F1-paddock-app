@@ -11,7 +11,9 @@
 const { defineConfig, devices } = require('@playwright/test');
 
 const DEFAULT_BASE_URL = 'https://halumik.github.io/F1-paddock-app/';
-const baseURL = (process.env.BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, '/');
+/* Адрес всегда с завершающим слэшем: page.goto('./') относительно
+   https://host/project/ остаётся внутри проекта, а не уходит в корень домена. */
+const baseURL = (process.env.BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, '') + '/';
 
 module.exports = defineConfig({
   testDir: './tests',
