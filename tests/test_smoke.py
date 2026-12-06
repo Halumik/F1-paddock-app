@@ -40,6 +40,73 @@ DEFAULT_APP_URL = "http://127.0.0.1:5173"
 # Позиции предиктора: скрытые инпуты #p1Select–#p3Select и их триггеры.
 POSITIONS = ("p1", "p2", "p3")
 
+# Счётчик обращений к PostgREST. При первом входе приложение тянет из облака
+# профиль, отметки сессий и сохранённый прогноз; пока этот pull не завершён,
+# блок предиктора находится в промежуточном состоянии. Скрипт ставится до
+# загрузки страницы, поэтому поймает и самый первый запрос.
+CLOUD_SYNC_INIT_SCRIPT = """
+(() => {
+  window.__smokeRestStarted = 0;
+  window.__smokeRestFinished = 0;
+  window.__smokeRestLastDone = 0;
+  const originalFetch = window.fetch;
+  if (typeof originalFetch !== 'function') return;
+  window.fetch = function (...args) {
+    const target = args[0];
+    const url = typeof target === 'string' ? target : (target && target.url) || '';
+    const isRest = String(url).includes('/rest/v1/');
+    if (isRest) window.__smokeRestStarted += 1;
+    const result = originalFetch.apply(this, args);
+    if (isRest && result && typeof result.then === 'function') {
+      const done = () => {
+        window.__smokeRestFinished += 1;
+        window.__smokeRestLastDone = Date.now();
+      };
+      result.then(done, done);
+    }
+    return result;
+  };
+})();
+"""
+
+# Конечные состояния блока предиктора: открытая форма, сохранённый прогноз
+# или блокировка просмотренной гонки. Пока синхронизация не завершилась,
+# ни одно из них не гарантировано — состояние промежуточное.
+_SHOWN_HELPER = """
+  const shown = (selector) => {
+    const node = document.querySelector(selector);
+    if (!node) return false;
+    if (node.hasAttribute('hidden')) return false;
+    const style = window.getComputedStyle(node);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+    const rect = node.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  };
+"""
+
+_PREDICTION_STATE_BODY = """
+  return shown('#savedPrediction')
+      || shown('#predictionLocked')
+      || shown('#predictionFormWrap');
+"""
+
+# Конечное состояние без учёта сети: облако может быть выключено.
+PREDICTION_STATE_SCRIPT = "() => {" + _SHOWN_HELPER + _PREDICTION_STATE_BODY + "}"
+
+# То же, но только после сетевой тишины: последний облачный запрос должен
+# завершиться не меньше секунды назад, иначе можно поймать момент, когда
+# сохранённый прогноз ещё не приехал.
+CLOUD_QUIET_SCRIPT = (
+    "() => {"
+    + _SHOWN_HELPER
+    + """
+  const last = window.__smokeRestLastDone || 0;
+  if (!last || Date.now() - last < 1200) return false;
+"""
+    + _PREDICTION_STATE_BODY
+    + "}"
+)
+
 
 def _load_dotenv(path: pathlib.Path) -> None:
     """Минимальный разбор .env: без python-dotenv и прочих зависимостей."""
@@ -106,6 +173,8 @@ def page(browser) -> Page:
     context = browser.new_context()
     context.set_default_timeout(20000)
     new_page = context.new_page()
+    # Счётчик облачных запросов должен быть поставлен до первой загрузки.
+    new_page.add_init_script(CLOUD_SYNC_INIT_SCRIPT)
     try:
         yield new_page
     finally:
@@ -189,20 +258,21 @@ def _fill_profile_step(page: Page) -> bool:
     return True
 
 
-def _dismiss_profile_modal(page: Page) -> None:
+def _dismiss_profile_modal(page: Page, attempts: int = 3, wait_ms: int = 2000) -> None:
     """Закрывает окно профиля, если оно открыто.
 
     Затемнение модалки перехватывает клики по форме предиктора, а окно
-    онбординга приложение открывает само через ~550 мс после загрузки
-    страницы — даже для вошедшего пользователя (профиль не помечается
-    onboarding'ом после входа). Поэтому ждём появления окна и гасим его.
+    онбординга приложение открывает само — но не сразу после загрузки:
+    `maybeOpenOnboarding()` вызывается по завершении `CLOUD.init()`, то есть
+    уже после первой сетевой проверки. Поэтому окно может появиться позже,
+    чем мы его искали, — ждём появления несколько раз подряд и гасим каждое.
     """
-    for _ in range(3):
+    for _ in range(attempts):
         modal = page.locator("#profileModal")
         try:
-            modal.wait_for(state="visible", timeout=1500)
+            modal.wait_for(state="visible", timeout=wait_ms)
         except PlaywrightTimeoutError:
-            return
+            continue
 
         page.keyboard.press("Escape")
         try:
@@ -215,6 +285,123 @@ def _dismiss_profile_modal(page: Page) -> None:
         if backdrop.count():
             backdrop.click()
             modal.wait_for(state="hidden", timeout=5000)
+
+
+def _wait_for_cloud_sync(page: Page, timeout: int = 20000) -> None:
+    """Дожидается завершения начальной синхронизации с облаком.
+
+    После входа приложение тянет из облака профиль, отметки сессий и
+    сохранённый прогноз (запросы PostgREST к /rest/v1/). Пока pull не
+    завершён, блок предиктора в промежуточном состоянии: форма может быть
+    скрыта, потому что сохранённый прогноз ещё не приехал и кнопки
+    «Изменить» ещё нет. Фиксированная пауза вместо этого ожидания флапала
+    на CI, где сеть медленнее.
+
+    Шаг 1 — убедиться, что запросы к облаку действительно ушли: иначе можно
+    словить гостевой вид предиктора до начала pull и принять его за
+    конечное состояние. Шаг 2 — дождаться, пока сеть замолчит (последний
+    облачный запрос завершился не меньше секунды назад) и блок предиктора
+    дойдёт до одного из конечных состояний: открытая форма, сохранённый
+    прогноз или блокировка просмотренной гонки.
+    """
+    try:
+        page.wait_for_function(
+            "() => (window.__smokeRestStarted || 0) > 0", timeout=10000, polling=500
+        )
+    except PlaywrightTimeoutError:
+        # Облако выключено или не отвечает: ждать его бессмысленно,
+        # достаточно конечного состояния блока предиктора.
+        try:
+            page.wait_for_function(
+                PREDICTION_STATE_SCRIPT, timeout=timeout, polling=500
+            )
+        except PlaywrightTimeoutError:
+            pytest.fail(
+                "Блок предиктора не дошёл до конечного состояния за {} с "
+                "(ожидается открытая форма, сохранённый прогноз или "
+                "блокировка гонки).".format(timeout)
+            )
+        return
+
+    try:
+        page.wait_for_function(CLOUD_QUIET_SCRIPT, timeout=timeout, polling=500)
+    except PlaywrightTimeoutError:
+        pytest.fail(
+            "Синхронизация с облаком не завершилась за {} с: блок предиктора не "
+            "дошёл до конечного состояния (ожидается открытая форма, "
+            "сохранённый прогноз или блокировка гонки).".format(timeout)
+        )
+
+
+def _unwatch_race(page: Page) -> None:
+    """Снимает отметку «посмотрел» с гонки, чтобы открылся предиктор.
+
+    Отметка приезжает из облака вместе с синхронизацией, поэтому состояние
+    чекбокса читается заново. Массовая кнопка переключает все сессии этапа,
+    поэтому кликать её вслепую нельзя: клик может наоборот отметить гонку и
+    закрыть предиктор. После снятия отметки ждём, пока блокировка исчезнет.
+    """
+    _dismiss_profile_modal(page)
+    checkbox = page.locator('#sessionList input[data-session-toggle="race"]')
+    try:
+        checkbox.wait_for(state="attached", timeout=10000)
+    except PlaywrightTimeoutError:
+        pytest.fail("В списке сессий нет переключателя отметки «гонка».")
+
+    if checkbox.is_checked():
+        try:
+            checkbox.uncheck(timeout=10000)
+        except PlaywrightTimeoutError:
+            # Слой перехватил клик (затемнение модалки): повторяем через DOM.
+            checkbox.evaluate("node => node.click()")
+
+    try:
+        page.wait_for_function(
+            """() => {
+              const node = document.getElementById('predictionLocked');
+              if (!node) return true;
+              if (node.hasAttribute('hidden')) return true;
+              const style = window.getComputedStyle(node);
+              return style.display === 'none' || style.visibility === 'hidden';
+            }""",
+            timeout=20000,
+            polling=500,
+        )
+    except PlaywrightTimeoutError:
+        pytest.fail(
+            "Гонка осталась отмеченной просмотренной: предиктор заблокирован "
+            "и открыть форму прогноза нельзя."
+        )
+
+
+def _open_prediction_form(page: Page, timeout: int = 20000) -> None:
+    """Доводит блок предиктора до открытой формы редактирования.
+
+    Форма может быть уже открыта, а может быть спрятана за сохранённым
+    прогнозом — тогда её открывает кнопка «Изменить». Клик нужно дождаться:
+    сохранённый прогноз приезжает из облака с задержкой, а таймаут в 10 с
+    на CI не успевал.
+    """
+    form = page.locator("#predictionFormWrap")
+    if form.is_visible():
+        return
+
+    edit_button = page.locator('#savedPrediction [data-prediction-action="edit"]')
+    try:
+        edit_button.wait_for(state="visible", timeout=timeout)
+    except PlaywrightTimeoutError:
+        pytest.fail(
+            "Форма предиктора скрыта, но сохранённый прогноз не появился: "
+            "после синхронизации ожидается блок #savedPrediction с кнопкой "
+            "«Изменить» либо открытая форма."
+        )
+
+    _dismiss_profile_modal(page)
+    edit_button.click()
+    try:
+        form.wait_for(state="visible", timeout=timeout)
+    except PlaywrightTimeoutError:
+        pytest.fail("Кнопка «Изменить» нажата, но форма предиктора не открылась.")
 
 
 def _wait_stable(page: Page, selector: str) -> None:
@@ -351,21 +538,6 @@ def _saved_podium_names(page: Page) -> List[str]:
     return page.locator("#savedPrediction .saved-podium__driver strong").all_text_contents()
 
 
-def _unwatch_race(page: Page) -> None:
-    """Снимает отметку «посмотрел» с гонки, чтобы открылся предиктор."""
-    _dismiss_profile_modal(page)
-    race_checkbox = page.locator('#sessionList input[data-session-toggle="race"]')
-    if race_checkbox.count() and race_checkbox.is_checked():
-        race_checkbox.uncheck()
-        page.wait_for_timeout(600)
-        return
-    # Массовая кнопка переключает все сессии этапа: клик снимает отметки.
-    mark_all = page.locator("#markAllSessionsBtn")
-    if mark_all.count() and mark_all.is_visible():
-        mark_all.click()
-        page.wait_for_timeout(600)
-
-
 # --------------------------------------------------------------------------- #
 # Тесты
 # --------------------------------------------------------------------------- #
@@ -389,21 +561,20 @@ def test_login_podium_saved_and_survives_reload(page: Page) -> None:
     page.wait_for_selector("#predictionFormWrap", state="attached")
 
     # Начальная синхронизация с Supabase: отметки и сохранённый прогноз
-    # приезжают из облака с задержкой, до них форма остаётся скрытой.
-    page.wait_for_timeout(2500)
+    # приезжают из облака с задержкой, до них блок предиктора в промежуточном
+    # состоянии. Ждём облако и конечное состояние, а не фиксированную паузу.
+    _wait_for_cloud_sync(page)
+
+    # Окно онбординга приложение открывает само уже после Cloud.init(),
+    # то есть после синхронизации — гасим его до любых кликов.
+    _dismiss_profile_modal(page)
 
     # Гонка могла остаться отмеченной просмотренной в облаке — снимаем отметку.
     if page.locator("#predictionLocked").is_visible():
         _unwatch_race(page)
 
     # У этапа уже может быть сохранённый в облаке прогноз — открываем «Изменить».
-    _dismiss_profile_modal(page)
-    if not page.locator("#predictionFormWrap").is_visible():
-        edit_button = page.locator('#savedPrediction [data-prediction-action="edit"]')
-        if edit_button.count() and edit_button.is_visible():
-            edit_button.click()
-
-    page.wait_for_selector("#predictionFormWrap", state="visible", timeout=10000)
+    _open_prediction_form(page)
 
     # Окно профиля не должно перехватывать клики по форме предиктора.
     _dismiss_profile_modal(page)
@@ -443,12 +614,9 @@ def test_login_podium_saved_and_survives_reload(page: Page) -> None:
     # После перезагрузки приложение снова показывает окно онбординга —
     # его затемнение перехватило бы клик по кнопке «Изменить».
     _dismiss_profile_modal(page)
-    edit_button = page.locator('#savedPrediction [data-prediction-action="edit"]')
-    if edit_button.count() and edit_button.is_visible():
-        edit_button.click()
-        page.wait_for_selector("#predictionFormWrap", state="visible", timeout=10000)
-        for position, driver_id in zip(POSITIONS, chosen):
-            assert page.locator(f"#{position}Select").input_value() == driver_id
+    _open_prediction_form(page)
+    for position, driver_id in zip(POSITIONS, chosen):
+        assert page.locator(f"#{position}Select").input_value() == driver_id
 
 
 @requires_credentials
