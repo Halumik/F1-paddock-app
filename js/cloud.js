@@ -153,6 +153,15 @@
     return client;
   }
 
+  /* Единственный экземпляр клиента Supabase на страницу. Публикуется наружу,
+     чтобы слой паддока (js/app.js) работал через тот же клиент и ту же
+     сессию. Второй GoTrueClient с тем же ключом хранилища (`f1_auth`)
+     печатает в консоли «Multiple GoTrueClient instances detected ...» и
+     может разойтись с основной сессией по состоянию. */
+  function getClient() {
+    return ensureClient();
+  }
+
   function subscribeAuth() {
     if (!client || authSubscribed) return;
     authSubscribed = true;
@@ -1112,6 +1121,7 @@
   window.F1Cloud = {
     isEnabled: isEnabled,
     init: init,
+    getClient: getClient,
     getStatus: getStatus,
     onChange: onChange,
     sendEmailCode: sendEmailCode,

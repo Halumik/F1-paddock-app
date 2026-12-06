@@ -948,18 +948,6 @@
   <!-- Официальный SDK @supabase/supabase-js@2 лежит локально: внешних CDN
        в приложении нет, скрипт не блокирует разбор страницы, а без ключей
        из js/config.js приложение работает на localStorage. -->
-  <script>
-    /*
-     * Ключи Supabase публикуются из локальной конфигурации js/config.js
-     * в глобальные переменные, которыми пользуется живой слой паддока.
-     * Значения не попадают в разметку и не дублируются в других файлах.
-     */
-    (function () {
-      var config = window.F1_SUPABASE || {};
-      window.SUPABASE_URL = typeof config.url === 'string' ? config.url : '';
-      window.SUPABASE_ANON_KEY = typeof config.anonKey === 'string' ? config.anonKey : '';
-    })();
-  </script>
   <script src="js/cloud.js"></script>
   <script src="js/app.js"></script>
 </body>

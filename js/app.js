@@ -2381,11 +2381,12 @@
   /* --------------------------------------------------------------- friend */
 
   /* Живой слой паддока ----------------------------------------------------
-     Общая база статусов и прогнозов по @username. Работает поверх ключей
-     window.SUPABASE_URL / window.SUPABASE_ANON_KEY (публикуются из
-     js/config.js) и SDK @supabase/supabase-js@2. Без ключей, без сети или
-     при запрете RLS приложение остаётся полностью рабочим на localStorage:
-     все функции ниже просто возвращают false и ничего не ломают. */
+     Общая база статусов и прогнозов по @username. Работает поверх того же
+     клиента Supabase, что и облачный слой (js/cloud.js), и SDK
+     @supabase/supabase-js@2: ключи берутся из js/config.js, сессия — из
+     `f1_auth`. Без ключей, без сети или при запрете RLS приложение остаётся
+     полностью рабочим на localStorage: все функции ниже просто возвращают
+     false и ничего не ломают. */
 
   var PAD_TABLES = {
     profiles: 'paddock_profiles',
@@ -2455,29 +2456,15 @@
     }
   }
 
+  /* Клиент Supabase для паддока — тот же экземпляр, что и в облачном слое
+     (js/cloud.js). Отдельный GoTrueClient с тем же ключом хранилища
+     (`f1_auth`) печатает в консоли предупреждение «Multiple GoTrueClient
+     instances detected ...» и может разойтись с основной сессией по
+     состоянию, поэтому второй клиент не создаётся. */
   function padClient() {
     if (PAD.client) return PAD.client;
-    var url = typeof window.SUPABASE_URL === 'string' ? window.SUPABASE_URL : '';
-    var key = typeof window.SUPABASE_ANON_KEY === 'string' ? window.SUPABASE_ANON_KEY : '';
-    if (!url || key.length < 20) return null;
-    var factory = window.supabase;
-    if (!factory || typeof factory.createClient !== 'function') return null;
-    try {
-      PAD.client = factory.createClient(url, key, {
-        auth: {
-          /* Та же сессия, что у основного клиента (ключ f1_auth): запись в
-             паддок идёт от авторизованного пользователя, и RLS проверяет
-             auth.uid() именно этой сессии. Обновление токена остаётся за
-             основным клиентом — этот только читает сессию. */
-          storageKey: STORE.AUTH_KEY,
-          persistSession: true,
-          autoRefreshToken: false,
-          detectSessionInUrl: false
-        }
-      });
-    } catch (error) {
-      PAD.client = null;
-    }
+    if (!CLOUD || typeof CLOUD.getClient !== 'function') return null;
+    PAD.client = CLOUD.getClient();
     return PAD.client;
   }
 

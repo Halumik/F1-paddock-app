@@ -52,6 +52,7 @@ py -m pytest -q                          # в другом
 - Подключение: `index.html` → `js/data.js` → `js/tracks.js` → `js/storage.js` → `js/config.js` → `js/vendor/supabase-js.js` → `js/cloud.js` → `js/app.js`. Это обычные `<script>` без модулей; порядок и глобальные `window.F1_*` менять нельзя. `cloud.js` читает `F1Store` и `F1_SUPABASE`, поэтому оба должны быть загружены раньше.
 - `js/data.js` — справочник: 23 этапа, 22 пилота, 11 команд, 20 официальных подиумов; у 3 будущих этапов `results: null`. `js/tracks.js` — схемы по `race.slug`, файлы в `assets/tracks/*.webp`.
 - `js/config.js` — локальная конфигурация Supabase (`url`/`anonKey`/`enabled`), файл в `.gitignore`. Не читать и не менять никогда; пример — `js/config.example.js`, шаблон переменных окружения — `.env.example`. См. «Секреты и доступ к файлам».
+- **Клиент Supabase на страницу ровно один.** `supabase.createClient()` вызывается только в `js/cloud.js` (`ensureClient()`), наружу отдаётся как `F1Cloud.getClient()`. Слой паддока в `js/app.js` берёт этот же экземпляр (`padClient()`). Второй клиент с тем же `storageKey` (`f1_auth`) даёт в консоли «Multiple GoTrueClient instances detected in the same browser context» и может разойтись с основной сессией по состоянию — не создавать его заново.
 - Jolpica API — необязательная проба с таймаутом 9000 мс и watchdog-таймером 10000 мс в `syncApi`. Она не заменяет локальные данные и не должна блокировать рендер. Финишные протоколы догружаются поэтапно (`/ergast/f1/{season}/{round}/results.json?limit=100`) для прошедших гонок без локального подиума; официальные результаты из `js/data.js` не перезаписываются.
 - `js/storage.js` — единственный слой записи в `localStorage`: 7 ключей данных (`DATA_KEYS`) + служебные `f1_outbox` и `f1_auth`, нормализация при чтении, memory-fallback, очередь синхронизации. Профиль хранит `telegram` (это `@ник`, не способ входа), `authMethod` (`email` или `null`), `signedInAt`; для входа есть `isSignedIn`, `saveEmailAuth`, `logoutProfile`. Новое поле = нормализатор + метод `F1Store.save*` + обновление таблицы в документации. Прямой `localStorage` допустим только в pre-paint скриптах `index.html`; `f1_outbox` и `f1_auth` не входят в `DATA_KEYS` и не синхронизируются.
 - `js/app.js` — один IIFE примерно на 2,6 тыс. строк: `state` → `render*()` → `innerHTML`. Правки делать локально в существующем стиле, без полного рефакторинга.
@@ -78,7 +79,7 @@ py -m pytest -q                          # в другом
 ## После доработки
 
 1. Запустить сервер и открыть http://127.0.0.1:5173/.
-2. Проверить консоль браузера: ошибок и необработанных исключений нет.
+2. Проверить консоль браузера: ошибок и необработанных исключений нет, предупреждения «Multiple GoTrueClient instances detected in the same browser context» нет — клиент Supabase на страницу один.
 3. Пройти затронутый сценарий и базовые:
    - переключение этапов (дропдаун и ‹ ›), спринт и классический уикенд;
    - четыре состояния Spoiler Shield;
@@ -112,6 +113,7 @@ Invoke-WebRequest http://127.0.0.1:5173/ -UseBasicParsing | Select-Object Status
 | `localStorage`, миграции, API хранилища | `README.md` (таблица ключей), `ARCHITECTURE.md` (§4–8) |
 | Вход по e-mail и паролю, magic link, Supabase, выход, поля профиля | `README.md`, `PRD.md` (§2.1), `ARCHITECTURE.md` (§4, §6.6, §7.4), `DESIGN.md` (§5.7), `AGENTS.md` |
 | Очередь `f1_outbox`, ключ `f1_auth`, очистка при выходе | `README.md`, `ARCHITECTURE.md` (§6), `PRD.md` (§4), `AGENTS.md` |
+| Единый клиент Supabase, слой паддока без второго `createClient` | `README.md`, `ARCHITECTURE.md` (§6.6), `AGENTS.md` |
 | Системная тема, ручное переключение | `README.md`, `PRD.md` (§2.8), `ARCHITECTURE.md` (§6), `DESIGN.md` (§2, §7) |
 | UI, темы, адаптив, доступность | `DESIGN.md`, `README.md`, скриншоты в `screenshots/` |
 | Новые схемы или источники данных | `CREDITS.md` |
