@@ -236,7 +236,10 @@ test.describe('F1 Paddock · вход по e-mail и синхронизация'
       : page.locator('#sessionList input[data-session-toggle]').first();
     await expect(sessionBox).toHaveCount(1);
     if (!(await sessionBox.isChecked())) {
-      await sessionBox.check();
+      /* Нативный чекбокс стилизован: поверх него лежит <span class="session__toggle-text">,
+         и Playwright считает его перехватчиком клика. force: true отправляет
+         событие самому инпуту, не задевая декоративный слой. */
+      await sessionBox.check({ force: true });
     }
     await expect(sessionBox).toBeChecked();
 
