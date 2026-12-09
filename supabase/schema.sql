@@ -109,3 +109,86 @@ grant insert, update, delete on public.paddock_predictions to authenticated;
 --
 -- Строки, для которых владелец не нашёлся, удаляются вручную: публиковать
 -- status и прогноз без аккаунта больше нельзя.
+
+-- ------------------------------------------------- колонка round в текст ---
+--
+-- Схема выше хранит "round" как идентификатор этапа ('2026-<slug>') — именно
+-- его пишет приложение (race.id). Таблица, созданная вручную до этого, часто
+-- имела числовую колонку round с номером этапа. Тогда каждый запрос к
+-- paddock_predictions падал с ошибкой Postgres:
+--
+--   invalid input syntax for type integer: "2026-united-arab-emirates"
+--
+-- и паддок оставался без прогнозов друзей. Миграция переводит колонку в
+-- text и переписывает старые номера этапов в идентификаторы.
+--
+-- Миграция идемпотентна: её можно выполнить на уже исправленной базе.
+
+do $$
+declare
+  constraint_row record;
+  index_row record;
+begin
+  -- Первичный ключ и индексы с колонкой round: тип колонки меняется,
+  -- поэтому PostgreSQL не может перестроить их на лету — сначала удаляем.
+  for constraint_row in
+    select conname as name
+      from pg_constraint
+     where conrelid = 'public.paddock_predictions'::regclass
+       and contype = 'p'
+  loop
+    execute format('alter table public.paddock_predictions drop constraint %I',
+                   constraint_row.name);
+  end loop;
+
+  for index_row in
+    select i.indexrelid::regclass::text as name
+      from pg_index i
+      join pg_attribute a
+        on a.attrelid = i.indrelid and a.attnum = any (i.indkey)
+     where i.indrelid = 'public.paddock_predictions'::regclass
+       and a.attname = 'round'
+  loop
+    execute format('drop index if exists %s', index_row.name);
+  end loop;
+end
+$$;
+
+alter table public.paddock_predictions
+  alter column "round" type text using ("round"::text);
+
+-- Прежние номера этапов (1–23) → идентификаторы этапов сезона 2026.
+update public.paddock_predictions p
+   set "round" = m.id
+  from (values
+    (1, '2026-australia'),
+    (2, '2026-china'),
+    (3, '2026-japan'),
+    (4, '2026-miami'),
+    (5, '2026-canada'),
+    (6, '2026-monaco'),
+    (7, '2026-barcelona-catalunya'),
+    (8, '2026-austria'),
+    (9, '2026-great-britain'),
+    (10, '2026-belgium'),
+    (11, '2026-hungary'),
+    (12, '2026-netherlands'),
+    (13, '2026-italy'),
+    (14, '2026-spain'),
+    (15, '2026-azerbaijan'),
+    (16, '2026-bahrain'),
+    (17, '2026-singapore'),
+    (18, '2026-united-states'),
+    (19, '2026-mexico'),
+    (20, '2026-brazil'),
+    (21, '2026-las-vegas'),
+    (22, '2026-qatar'),
+    (23, '2026-united-arab-emirates')
+  ) as m(num, id)
+ where p."round" = m.num::text;
+
+alter table public.paddock_predictions
+  add constraint paddock_predictions_pkey primary key (username, "round");
+
+create index if not exists paddock_predictions_round_idx
+  on public.paddock_predictions ("round");

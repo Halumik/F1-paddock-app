@@ -2494,10 +2494,18 @@
     );
   }
 
+  /* Текст ошибки для пользователя. Технические сообщения PostgREST и
+     Postgres переводятся в понятную подсказку: в тост попадал сырой
+     «invalid input syntax for type integer», из которого нельзя было
+     понять, что делать. */
   function padErrorText(error) {
     if (!error) return 'неизвестная ошибка';
     if (typeof error === 'string') return error;
-    return error.message || String(error);
+    var message = error.message || String(error);
+    if (/invalid input syntax|does not exist|column .* of relation|22P02|42703|PGRST/i.test(message)) {
+      return 'схема базы устарела — выполните миграцию из supabase/schema.sql';
+    }
+    return message;
   }
 
   /* Одна спокойная подсказка за сессию: облако может быть не настроено, и
@@ -2600,10 +2608,16 @@
     }
   }
 
-  /* Забор актуальных статусов и прогнозов на текущий этап. */
+  /* Забор актуальных статусов и прогнозов на текущий этап.
+     Статусы и прогнозы тянутся независимо: устаревшая схема базы (например,
+     колонка paddock_predictions.round ещё числовая, а приложение пишет
+     идентификатор этапа) не должна обнулять статусы друзей — из-за одного
+     неверного поля раньше гас весь паддок. */
   async function padPull() {
     var client = padClient();
     if (!client) return false;
+
+    var profilesOk = false;
     try {
       var profilesResult = await client.from(PAD_TABLES.profiles)
         .select('username,display_name,status,updated_at')
@@ -2619,7 +2633,12 @@
         profiles[key] = row;
       });
       PAD.profiles = profiles;
+      profilesOk = true;
+    } catch (error) {
+      padNotice('Статусы паддока недоступны: ' + padErrorText(error));
+    }
 
+    try {
       var predictionsResult = await client.from(PAD_TABLES.predictions)
         .select('username,round,p1,p2,p3')
         .eq('round', currentRace().id)
@@ -2633,12 +2652,12 @@
         predictions[key] = row;
       });
       PAD.predictions = predictions;
-      PAD.ready = true;
-      return true;
     } catch (error) {
-      padNotice('Облако паддока недоступно: ' + padErrorText(error));
-      return false;
+      padNotice('Прогнозы паддока недоступны: ' + padErrorText(error));
     }
+
+    PAD.ready = profilesOk;
+    return profilesOk;
   }
 
   /* Поиск по базе профилей: совпадения по нику и по имени. */
