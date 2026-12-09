@@ -124,40 +124,60 @@ grant insert, update, delete on public.paddock_predictions to authenticated;
 --
 -- Миграция идемпотентна: её можно выполнить на уже исправленной базе.
 
+-- 1. Ограничения, завязанные на колонку round, снимаем: тип колонки
+--    меняется, а PostgreSQL не умеет перестраивать ограничения на лету.
+--    Ищем их по зависимости от колонки, а не по имени и не по contype:
+--    у таблиц, созданных вручную, ограничение обычно называется
+--    paddock_predictions_username_round_key (UNIQUE), а не _pkey (PRIMARY KEY),
+--    и по contype = 'p' оно не находилось — тогда следующий шаг падал с
+--    «cannot drop index ... because constraint ... requires it».
 do $$
 declare
-  constraint_row record;
-  index_row record;
+  con record;
 begin
-  -- Первичный ключ и индексы с колонкой round: тип колонки меняется,
-  -- поэтому PostgreSQL не может перестроить их на лету — сначала удаляем.
-  for constraint_row in
-    select conname as name
-      from pg_constraint
-     where conrelid = 'public.paddock_predictions'::regclass
-       and contype = 'p'
-  loop
-    execute format('alter table public.paddock_predictions drop constraint %I',
-                   constraint_row.name);
-  end loop;
-
-  for index_row in
-    select i.indexrelid::regclass::text as name
-      from pg_index i
+  for con in
+    select c.conname as name
+      from pg_constraint c
+      join unnest(c.conkey) as k(attnum) on true
       join pg_attribute a
-        on a.attrelid = i.indrelid and a.attnum = any (i.indkey)
-     where i.indrelid = 'public.paddock_predictions'::regclass
+        on a.attrelid = c.conrelid and a.attnum = k.attnum
+     where c.conrelid = 'public.paddock_predictions'::regclass
        and a.attname = 'round'
   loop
-    execute format('drop index if exists %s', index_row.name);
+    execute format('alter table public.paddock_predictions drop constraint %I',
+                   con.name);
   end loop;
 end
 $$;
 
+-- 2. Индексы на колонке round снимаем: у числовой колонки свой класс
+--    операторов (integer_ops), для текста он не существует.
+do $$
+declare
+  idx record;
+begin
+  for idx in
+    select indexname
+      from pg_indexes
+     where schemaname = 'public'
+       and tablename = 'paddock_predictions'
+       and indexdef ~ '(^|[^_a-zA-Z])"?(round)"?([^_a-zA-Z]|$)'
+  loop
+    execute format('drop index if exists public.%I', idx.indexname);
+  end loop;
+end
+$$;
+
+-- 3. Колонка становится текстовой: приложение пишет идентификатор этапа.
+--    Значение по умолчанию снимаем заранее: числовой default (например 0)
+--    PostgreSQL не смог бы перенести в text без явного приведения.
+alter table public.paddock_predictions
+  alter column "round" drop default;
+
 alter table public.paddock_predictions
   alter column "round" type text using ("round"::text);
 
--- Прежние номера этапов (1–23) → идентификаторы этапов сезона 2026.
+-- 4. Прежние номера этапов (1–23) → идентификаторы этапов сезона 2026.
 update public.paddock_predictions p
    set "round" = m.id
   from (values
@@ -186,6 +206,21 @@ update public.paddock_predictions p
     (23, '2026-united-arab-emirates')
   ) as m(num, id)
  where p."round" = m.num::text;
+
+-- 5. Строки без ника или этапа приложению не нужны, а первичному ключу они
+--    мешают: удаляем их и ужестояем колонки.
+delete from public.paddock_predictions
+ where username is null or "round" is null;
+
+alter table public.paddock_predictions
+  alter column username set not null;
+
+alter table public.paddock_predictions
+  alter column "round" set not null;
+
+-- 6. Ключ и индекс возвращаем на месте.
+alter table public.paddock_predictions
+  drop constraint if exists paddock_predictions_pkey;
 
 alter table public.paddock_predictions
   add constraint paddock_predictions_pkey primary key (username, "round");
