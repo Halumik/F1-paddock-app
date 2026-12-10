@@ -1016,6 +1016,7 @@
       }
       refreshFromStore();
       renderFromStore();
+      padRefreshIdentity();
 
       // Magic link приходит без открытой модалки. OTP-сценарий
       // завершает handleCodeSubmit, поэтому здесь его не трогаем.
@@ -1062,6 +1063,7 @@
       if (isSignedIn()) state.profile = STORE.logoutProfile();
       refreshFromStore();
       renderFromStore();
+      padRefreshIdentity();
       return;
     }
 
@@ -1829,7 +1831,7 @@
     if (el.emailHint) {
       el.emailHint.textContent = signup
         ? 'Новый аккаунт создаётся на вкладке «Регистрация».'
-        : 'Введите e-mail аккаунта Supabase.';
+        : 'Введите ваш e-mail';
     }
     if (el.emailPasswordHint) {
       el.emailPasswordHint.textContent = signup
@@ -2451,11 +2453,13 @@
       var raw = JSON.parse(store.getItem(PAD_IDENTITY_KEY) || 'null');
       if (!raw || typeof raw !== 'object') return null;
       var handle = padHandle(raw.username);
-      if (!handle) return null;
       var name = typeof raw.displayName === 'string'
         ? raw.displayName.replace(/\s+/g, ' ').trim().slice(0, 24)
         : '';
-      return { username: handle, displayName: name };
+      if (!handle && !name) return null;
+      /* signedIn — правка сделана внутри аккаунта. Такая версия главнее
+         автоподстановки из профиля аккаунта. */
+      return { username: handle, displayName: name, signedIn: raw.signedIn === true };
     } catch (error) {
       return null;
     }
@@ -2468,11 +2472,58 @@
       store.setItem(PAD_IDENTITY_KEY, JSON.stringify({
         username: identity.username,
         displayName: identity.displayName,
+        /* Правка сделана внутри аккаунта: такая версия главнее гостевой
+           и не перетирается профилем аккаунта при следующем входе. */
+        signedIn: isSignedIn(),
         updatedAt: new Date().toISOString()
       }));
     } catch (error) {
       /* Приватный режим: идентичность живёт только в памяти вкладки. */
     }
+  }
+
+  /* Профиль аккаунта как источник имени и @ника для паддока: у вошедшего
+     пользователя эти данные уже есть, вводить их второй раз не нужно. */
+  function padAccountIdentity() {
+    if (!isSignedIn()) return null;
+    var profile = state.profile;
+    if (!profile) return null;
+    var handle = padHandle(profile.telegram);
+    var name = typeof profile.name === 'string'
+      ? profile.name.replace(/\s+/g, ' ').trim().slice(0, 24)
+      : '';
+    if (!handle && !name) return null;
+    return { username: handle, displayName: name };
+  }
+
+  /* Итоговая идентичность паддока:
+       1) ручная правка внутри аккаунта — она главнее всего;
+       2) профиль аккаунта — автоподстановка имени и @ника;
+       3) гостевой профиль из localStorage — текущее поведение гостя.
+     Гость без профиля остаётся «Гость паддока» / «ник не задан». */
+  function padSyncIdentity() {
+    var manual = padLoadIdentity();
+    var account = padAccountIdentity();
+
+    if (manual && manual.signedIn) {
+      PAD.username = manual.username;
+      PAD.displayName = manual.displayName;
+      return;
+    }
+    if (account) {
+      /* Ник в профиле аккаунта главнее гостевой версии; если в аккаунте
+         ника нет, оставляем гостевой — он введён вручную. */
+      PAD.username = account.username || (manual ? manual.username : '');
+      PAD.displayName = account.displayName || (manual ? manual.displayName : '');
+      return;
+    }
+    if (manual) {
+      PAD.username = manual.username;
+      PAD.displayName = manual.displayName;
+      return;
+    }
+    PAD.username = '';
+    PAD.displayName = '';
   }
 
   /* Клиент Supabase для паддока — тот же экземпляр, что и в облачном слое
@@ -2867,11 +2918,9 @@
      и только потом решаем, нужны ли демо-друзья. Без ключей Supabase всё
      остаётся ровно как раньше — локальный режим. */
   function initPaddock() {
-    var identity = padLoadIdentity();
-    if (identity) {
-      PAD.username = identity.username;
-      PAD.displayName = identity.displayName;
-    }
+    /* Идентичность паддока: профиль аккаунта подставляется сам, ручная
+       версия (в т.ч. гостя) берётся из localStorage. */
+    padSyncIdentity();
     renderPaddockIdentity();
 
     if (!padClient()) {
@@ -3135,7 +3184,8 @@
             '<span class="paddock-standing__name">' + esc(row.name) +
               (row.isMe ? '<span class="paddock-standing__me">вы</span>' : '') +
             '</span>' +
-            '<span class="paddock-standing__handle">' + esc(row.handle || 'ник не задан') + '</span>' +
+            '<span class="paddock-standing__handle' + (row.handle ? '' : ' is-placeholder') + '">' +
+              esc(row.handle || 'ник не задан') + '</span>' +
           '</span>' +
           '<span class="paddock-standing__points">' +
             '<span class="paddock-standing__value">' + row.score.points + '</span> ' + pointsWord(row.score.points) +
@@ -3172,12 +3222,18 @@
 
   /* Плашка собственной идентификации в паддоке. */
   function renderPaddockIdentity() {
-    var hasIdentity = Boolean(PAD.username);
-    var label = hasIdentity ? (PAD.displayName || PAD.username.replace(/^@/, '')) : 'Гость паддока';
-    el.paddockIdName.textContent = label;
-    el.paddockIdHandle.textContent = hasIdentity ? PAD.username : 'ник не задан';
-    el.paddockIdAvatar.textContent = hasIdentity ? initials(label) : 'Г';
-    el.paddockIdChip.title = hasIdentity ? 'Изменить имя и @username' : 'Задать имя и @username';
+    /* Профиль аккаунта подставляется автоматически, но поля ввода при этом
+       не раскрываются: правка — только по клику на иконку. */
+    padSyncIdentity();
+    if (!el.paddockIdName) return;
+    var label = PAD.displayName || (PAD.username ? PAD.username.replace(/^@/, '') : '');
+    var hasIdentity = Boolean(label);
+    var chipName = hasIdentity ? label : 'Гость паддока';
+    el.paddockIdName.textContent = chipName;
+    el.paddockIdHandle.textContent = PAD.username || 'ник не задан';
+    el.paddockIdHandle.classList.toggle('is-placeholder', !PAD.username);
+    el.paddockIdAvatar.textContent = hasIdentity ? initials(chipName) : 'Г';
+    el.paddockIdChip.title = PAD.username ? 'Изменить имя и @username' : 'Задать имя и @username';
     el.paddockIdNameInput.value = PAD.displayName;
     el.paddockIdHandleInput.value = PAD.username;
   }
@@ -3186,6 +3242,14 @@
     el.paddockIdForm.hidden = false;
     el.paddockIdChip.setAttribute('aria-expanded', 'true');
     el.paddockIdNameInput.focus();
+  }
+
+  /* Профиль аккаунта изменился (вход, выход, синхронизация из облака) —
+     плашка паддока подхватывает новое имя и @ник. Поля ввода при этом
+     остаются закрытыми. */
+  function padRefreshIdentity() {
+    renderPaddockIdentity();
+    renderStandings();
   }
 
   function closePaddockIdentityForm() {
@@ -4155,6 +4219,7 @@
         state.needsProfile = false;
         refreshFromStore();
         renderFromStore();
+        padRefreshIdentity();
         closeProfileModal(false);
         toast('Профиль создан. В паддоке: ' + state.profile.name + ' · ' + state.profile.telegram + '.', 'success', { icon: 'user' });
         return;
@@ -4167,6 +4232,7 @@
       });
       renderProfile();
       renderCloudStatus();
+      padRefreshIdentity();
       closeProfileModal(false);
       toast(signedIn
         ? 'Профиль сохранён. В паддоке: ' + state.profile.name + ' · ' + state.profile.telegram + '.'

@@ -625,14 +625,16 @@
 
       <div class="paddock-bar">
         <div class="paddock-id" id="paddockId">
-          <button class="paddock-id__chip" id="paddockIdChip" type="button" aria-expanded="false" aria-controls="paddockIdForm">
+          <div class="paddock-id__chip">
             <span class="avatar avatar--profile paddock-id__avatar" id="paddockIdAvatar" aria-hidden="true">Г</span>
             <span class="paddock-id__copy">
               <span class="paddock-id__name" id="paddockIdName">Гость паддока</span>
               <span class="paddock-id__handle" id="paddockIdHandle">ник не задан</span>
             </span>
-            <svg class="icon paddock-id__edit" aria-hidden="true"><use href="#i-edit"></use></svg>
-          </button>
+            <button class="paddock-id__edit" id="paddockIdChip" type="button" aria-expanded="false" aria-controls="paddockIdForm" aria-label="Изменить имя и @username" title="Изменить имя и @username">
+              <svg class="icon" aria-hidden="true"><use href="#i-edit"></use></svg>
+            </button>
+          </div>
           <form class="paddock-id__form" id="paddockIdForm" hidden novalidate>
             <input class="input" type="text" id="paddockIdNameInput" placeholder="Имя в паддоке" maxlength="24" autocomplete="off" aria-label="Имя в паддоке">
             <input class="input" type="text" id="paddockIdHandleInput" placeholder="@username" maxlength="33" autocomplete="off" aria-label="Telegram ник в паддоке">
@@ -771,7 +773,7 @@
           <label class="field">
             <span class="field-label">E-mail</span>
             <input class="input" type="email" id="emailInput" name="email" placeholder="you@example.com" autocomplete="email" inputmode="email" required aria-describedby="emailHint emailError" aria-invalid="false">
-            <span class="field__hint" id="emailHint">Введите e-mail аккаунта Supabase.</span>
+            <span class="field__hint" id="emailHint">Введите ваш e-mail</span>
             <span class="field__error" id="emailError" role="alert" hidden></span>
           </label>
 
@@ -800,7 +802,7 @@
 
           <div class="auth-links">
             <button class="auth-link" type="button" id="magicLinkBtn">Войти без пароля по ссылке</button>
-            <button class="auth-link" type="button" id="forgotPasswordBtn">Забыли пароль? Восстановить по ссылке</button>
+            <button class="auth-link" type="button" id="forgotPasswordBtn">Забыли пароль?</button>
           </div>
         </form>
       </section>
@@ -925,7 +927,7 @@
 
       <p class="modal__note">
         <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
-        Вход, регистрацию и пароли обрабатывает Supabase Auth. Magic link остаётся запасным способом входа. Профиль, прогнозы, друзья и настройки синхронизируются с облаком; пока Supabase не настроен, приложение работает локально.
+        Профиль и прогнозы синхронизируются с облаком; без входа данные сохраняются локально.
       </p>
     </div>
   </div>
