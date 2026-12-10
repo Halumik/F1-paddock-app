@@ -828,21 +828,22 @@
       </section>
 
       <section class="auth-step" id="codeStep" hidden>
-        <form id="codeForm" novalidate>
-          <label class="field">
-            <span class="field-label">Код из письма</span>
-            <input class="input auth-code-input" type="text" id="codeInput" name="code" placeholder="••••••" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required aria-describedby="codeHint codeError" aria-invalid="false">
-          </label>
-          <p class="auth-hint" id="codeHint">
-            <svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg>
-            <span>Введите шесть цифр из письма. Ссылка в том же письме войдёт автоматически. Письмо отправлено на <b id="codeEmail">you@example.com</b>.</span>
-          </p>
-          <p class="field__error" id="codeError" role="alert" hidden></p>
-          <div class="modal__actions">
-            <button class="btn btn--ghost" type="button" id="changeEmailBtn">Изменить e-mail</button>
-            <button class="btn btn--accent" type="submit" id="codeSubmitBtn">Подтвердить код</button>
+        <div class="auth-welcome">
+          <span class="auth-welcome__icon" aria-hidden="true">
+            <svg class="icon"><use href="#i-mail"></use></svg>
+          </span>
+          <div>
+            <strong>Ссылка отправлена</strong>
+            <p>Мы отправили ссылку для входа на <b id="codeEmail">you@example.com</b>. Перейдите по ней в этом браузере — вход выполнится автоматически.</p>
           </div>
-        </form>
+        </div>
+        <p class="auth-hint">
+          <svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg>
+          <span>Если письма нет, проверьте «Спам». Чтобы войти на другой адрес, вернитесь к шагу с e-mail.</span>
+        </p>
+        <div class="modal__actions">
+          <button class="btn btn--ghost" type="button" id="changeEmailBtn">Изменить e-mail</button>
+        </div>
       </section>
 
       <section class="auth-step" id="profileStep" hidden>

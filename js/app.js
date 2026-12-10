@@ -1018,8 +1018,8 @@
       renderFromStore();
       padRefreshIdentity();
 
-      // Magic link приходит без открытой модалки. OTP-сценарий
-      // завершает handleCodeSubmit, поэтому здесь его не трогаем.
+      // Magic link приходит без открытой модалки: вход подтверждается
+      // сам, поэтому шаг ожидания письма здесь не трогаем.
       if (reason === 'auth' && el.profileModal.hidden) {
         toast('Вы вошли: ' + (status.email || state.profile.telegram) + '.', 'success', { icon: 'user' });
       }
@@ -1749,14 +1749,14 @@
     state.authEmail = '';
     state.authMode = 'signin';
 
-    [el.emailInput, el.emailPasswordInput, el.codeInput, el.profileHandleInput, el.profileNameInput, el.newPasswordInput, el.repeatPasswordInput].forEach(function (input) {
+    [el.emailInput, el.emailPasswordInput, el.profileHandleInput, el.profileNameInput, el.newPasswordInput, el.repeatPasswordInput].forEach(function (input) {
       if (!input) return;
       input.value = '';
       input.classList.remove('is-invalid');
       input.setAttribute('aria-invalid', 'false');
     });
 
-    [el.emailError, el.emailPasswordError, el.codeError, el.profileHandleError, el.profileNameError, el.newPasswordError, el.repeatPasswordError].forEach(function (node) {
+    [el.emailError, el.emailPasswordError, el.profileHandleError, el.profileNameError, el.newPasswordError, el.repeatPasswordError].forEach(function (node) {
       if (!node) return;
       node.hidden = true;
       node.textContent = '';
@@ -1807,8 +1807,8 @@
     }
     if (step === 'code') {
       return {
-        title: 'Код из письма',
-        desc: 'Введите шесть цифр из письма или откройте ссылку в этом браузере — вход произойдёт автоматически.'
+        title: 'Проверьте почту',
+        desc: 'Мы отправили ссылку для входа по e-mail. Откройте её в этом браузере — вход выполнится автоматически.'
       };
     }
     if (step === 'confirm') {
@@ -1846,6 +1846,9 @@
     if (el.emailPasswordInput) {
       el.emailPasswordInput.setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
     }
+    /* Восстановление пароля имеет смысл только для существующего аккаунта,
+       поэтому на вкладке «Регистрация» ссылка скрыта. */
+    if (el.forgotPasswordBtn) el.forgotPasswordBtn.hidden = signup;
     if (el.authModeButtons) {
       el.authModeButtons.forEach(function (button) {
         var active = button.dataset.authMode === state.authMode;
@@ -1914,13 +1917,12 @@
       if (dialog) dialog.focus();
       var target = step === 'welcome' ? el.welcomeEmailBtn
         : step === 'email' ? el.emailInput
-        : step === 'code' ? el.codeInput
+        : step === 'code' ? el.changeEmailBtn
         : step === 'confirm' ? el.resendConfirmBtn
         : state.needsProfile && el.profileHandleInput ? el.profileHandleInput
         : el.profileNameInput;
       if (target) {
         target.focus();
-        if (step === 'code') target.select();
       }
     });
   }
@@ -2120,11 +2122,9 @@
     }
 
     state.authEmail = address;
-    el.codeInput.value = '';
-    clearFieldError(el.codeInput, el.codeError);
     if (el.codeEmail) el.codeEmail.textContent = address;
     goToAuthStep('code');
-    toast('Код и ссылка для входа отправлены на ' + address + '.', 'info', { icon: 'mail' });
+    toast('Ссылка для входа отправлена на ' + address + '.', 'info', { icon: 'mail' });
   }
 
   /* Восстановление пароля: письмо со ссылкой возвращает пользователя на
@@ -2267,56 +2267,13 @@
     toast('Пароль сохранён. Теперь можно входить по e-mail и паролю.', 'success', { icon: 'lock' });
   }
 
-  async function handleCodeSubmit(event) {
-    event.preventDefault();
-    var code = el.codeInput.value.replace(/\D/g, '').slice(0, 6);
-    clearFieldError(el.codeInput, el.codeError);
-
-    if (code.length !== 6) {
-      setFieldError(el.codeInput, el.codeError, 'Введите ровно шесть цифр из письма.');
-      return;
-    }
-    if (!state.authEmail) {
-      goToAuthStep('email');
-      return;
-    }
-
-    setBusy(el.codeSubmitBtn, true);
-    var result = await CLOUD.verifyEmailCode(state.authEmail, code);
-    setBusy(el.codeSubmitBtn, false);
-
-    if (!result.ok) {
-      el.codeInput.value = '';
-      var message = result.code === 'invalid_code'
-        ? 'Неверный или истёкший код. Запросите новое письмо и попробуйте снова.'
-        : (result.message || 'Не удалось подтвердить код. Проверьте соединение и попробуйте снова.');
-      setFieldError(el.codeInput, el.codeError, message);
-      el.codeInput.select();
-      return;
-    }
-
-    if (result.needsProfile) {
-      state.needsProfile = true;
-      state.selectedTeam = state.profile.team;
-      refreshFromStore();
-      renderFromStore();
-      goToAuthStep('profile');
-      toast('E-mail подтверждён. Заполните профиль, чтобы включить синхронизацию.', 'success', { icon: 'check' });
-      return;
-    }
-
-    state.needsProfile = false;
-    refreshFromStore();
-    renderFromStore();
-    closeProfileModal(false);
-    toast('Вы вошли: ' + (result.email || state.authEmail) + '.', 'success', { icon: 'user' });
-  }
+  /* Шаг входа по ссылке: код из письма больше не запрашивается — письмо
+     содержит только ссылку, вход по ней происходит автоматически. */
 
   function handleChangeEmail() {
     el.emailInput.value = state.authEmail || '';
     clearFieldError(el.emailInput, el.emailError);
     clearFieldError(el.emailPasswordInput, el.emailPasswordError);
-    clearFieldError(el.codeInput, el.codeError);
     state.authMode = 'signin';
     goToAuthStep('email');
     toast('Введите e-mail и пароль или запросите новую ссылку.', 'info', { icon: 'user' });
@@ -3721,9 +3678,15 @@
           pointsWord(season.points) + '.</p>'
       : '';
 
+    /* Когда гонка отмечена просмотренной, внизу уже есть строка о фиксации —
+       второй зелёный бейдж «зафиксирован» был бы дублем в одной карточке. */
+    var lockBadge = locked
+      ? ''
+      : '<span class="tag tag--success">' + icon('check') + 'зафиксирован</span>';
+
     el.savedPrediction.innerHTML = '' +
       '<div class="saved-prediction__head">' +
-        '<span class="tag tag--success">' + icon('check') + 'зафиксирован</span>' +
+        lockBadge +
         '<time class="saved-prediction__time">' + esc(formatStamp(prediction.savedAt)) + '</time>' +
       '</div>' +
       scoreBlock +
@@ -3992,11 +3955,7 @@
     el.resendConfirmBtn = $('#resendConfirmBtn');
     el.confirmChangeEmailBtn = $('#confirmChangeEmailBtn');
     el.codeStep = $('#codeStep');
-    el.codeForm = $('#codeForm');
-    el.codeInput = $('#codeInput');
-    el.codeError = $('#codeError');
     el.codeEmail = $('#codeEmail');
-    el.codeSubmitBtn = $('#codeSubmitBtn');
     el.changeEmailBtn = $('#changeEmailBtn');
     el.profileStep = $('#profileStep');
     el.profileAccount = $('#profileAccount');
@@ -4098,7 +4057,6 @@
         });
       });
     });
-    el.codeForm.addEventListener('submit', handleCodeSubmit);
     el.changeEmailBtn.addEventListener('click', handleChangeEmail);
     el.resendConfirmBtn.addEventListener('click', handleResendConfirmation);
     el.confirmChangeEmailBtn.addEventListener('click', handleConfirmChangeEmail);
@@ -4134,12 +4092,6 @@
         button.setAttribute('aria-pressed', String(!visible));
         button.setAttribute('aria-label', visible ? 'Показать пароль' : 'Скрыть пароль');
       });
-    });
-
-    el.codeInput.addEventListener('input', function () {
-      var digits = el.codeInput.value.replace(/\D/g, '').slice(0, 6);
-      if (el.codeInput.value !== digits) el.codeInput.value = digits;
-      clearFieldError(el.codeInput, el.codeError);
     });
 
     el.skipProfileBtn.addEventListener('click', function () {
