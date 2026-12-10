@@ -2740,6 +2740,7 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 }
 .saved-prediction__title { margin: 10px 0 7px; font-size: var(--fs-14); font-weight: 700; }
 .saved-prediction__score { margin: 0 0 10px; }
+.saved-prediction__season { margin: -2px 0 10px; color: var(--text-dim); font-size: var(--fs-09-5); line-height: 1.45; }
 .saved-podium { display: flex; flex-direction: column; }
 .saved-podium__row {
   display: grid;
@@ -2966,6 +2967,97 @@ html[data-theme="light"] .theme-toggle__sun { display: none; }
 .score-badge__value { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .score-badge__label { color: var(--text-dim); font-weight: 600; letter-spacing: 0; }
 .friend-card__score { margin: -6px 0 12px; }
+
+/* Зачёт за сезон: компактный список участников паддока с суммой очков.
+   Порядок — по убыванию очков, текущий пользователь подсвечен. Очки за
+   закрытые гонки в сумму не попадают, поэтому зачёт не выдаёт спойлер. */
+.paddock-standings {
+  margin: 0 0 14px;
+  padding: 14px 15px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--inset-bg);
+}
+.paddock-standings__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.paddock-standings__title {
+  font-size: var(--fs-13);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.paddock-standings__scope {
+  color: var(--text-dim);
+  font-size: var(--fs-09-5);
+  white-space: nowrap;
+}
+.paddock-standings__list { display: flex; flex-direction: column; gap: 5px; }
+.paddock-standing {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: var(--r-sm);
+  background: var(--white-04);
+}
+.paddock-standing.is-me { background: var(--live-soft); }
+.paddock-standing__rank {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.paddock-standing__who { display: flex; flex-direction: column; min-width: 0; }
+.paddock-standing__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  font-size: var(--fs-12);
+  font-weight: 650;
+}
+.paddock-standing__name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paddock-standing__me {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--live-soft);
+  color: var(--live);
+  font-size: var(--fs-09);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.paddock-standing__handle {
+  overflow: hidden;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: var(--fs-09);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.paddock-standing__points {
+  color: var(--live);
+  font-size: var(--fs-12);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.paddock-standing__value { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.paddock-standings__hint,
+.paddock-standings__note {
+  margin: 10px 0 0;
+  color: var(--text-dim);
+  font-size: var(--fs-09-5);
+  line-height: 1.45;
+}
 
 /* Плашки P1–P3 в карточке друга: строго друг под другом, одна колонка.
    Позиция, пилот и его номер — в одной строке; цифры моно с табличными

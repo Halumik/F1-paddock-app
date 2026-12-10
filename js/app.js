@@ -161,6 +161,23 @@
     return '<svg class="icon' + (extraClass ? ' ' + extraClass : '') + '" aria-hidden="true"><use href="#i-' + name + '"></use></svg>';
   }
 
+  /* Русское склонение числительных: 1 очко, 2–4 очка, 5–20 очков.
+     Исключения — числа 11–14 (11 очков, 12 очков…), где форма «очков»
+     единственная верная. Значение считается по модулю 100, поэтому
+     21 → «очко», 22 → «очка», 25 → «очков». */
+  function pluralRu(count, one, few, many) {
+    var value = Math.abs(Math.round(Number(count) || 0)) % 100;
+    var last = value % 10;
+    if (last === 1 && value !== 11) return one;
+    if (last >= 2 && last <= 4 && (value < 12 || value > 14)) return few;
+    return many;
+  }
+
+  /* Очки в паддоке: «1 очко», «2 очка», «5 очков». */
+  function pointsWord(count) {
+    return pluralRu(count, 'очко', 'очка', 'очков');
+  }
+
   function getTeam(teamId) {
     return TEAM_BY_ID[teamId] || DATA.teams[0];
   }
@@ -2401,6 +2418,8 @@
     displayName: '',
     profiles: {},
     predictions: {},
+    /* Прогнозы за сезон: @username → { id этапа → { p1, p2, p3 } }. */
+    season: {},
     remote: [],
     query: '',
     searchTimer: null,
@@ -2656,8 +2675,41 @@
       padNotice('Прогнозы паддока недоступны: ' + padErrorText(error));
     }
 
+    /* Прогнозы за все завершённые этапы — основа сезонного зачёта. Забираем
+       только те раунды, у которых есть официальный подиум: очки считаются
+       именно по нему, а остальные раунды в сумму не войдут. */
+    try {
+      var scoredIds = padScoredRoundIds();
+      if (scoredIds.length) {
+        var seasonResult = await client.from(PAD_TABLES.predictions)
+          .select('username,round,p1,p2,p3')
+          .in('round', scoredIds)
+          .limit(2000);
+        if (seasonResult.error) throw seasonResult.error;
+
+        var season = {};
+        (seasonResult.data || []).forEach(function (row) {
+          if (!row || !row.username || !row.round) return;
+          var key = padHandle(row.username) || String(row.username).toLowerCase();
+          if (!season[key]) season[key] = {};
+          season[key][String(row.round)] = { p1: row.p1, p2: row.p2, p3: row.p3 };
+        });
+        PAD.season = season;
+      }
+    } catch (error) {
+      padNotice('Зачёт за сезон недоступен: ' + padErrorText(error));
+    }
+
     PAD.ready = profilesOk;
     return profilesOk;
+  }
+
+  /* Этапы, по которым считаются очки: гонка завершена и у неё есть
+     официальный подиум. */
+  function padScoredRoundIds() {
+    return DATA.races
+      .filter(function (race) { return hasOfficialResults(race); })
+      .map(function (race) { return race.id; });
   }
 
   /* Поиск по базе профилей: совпадения по нику и по имени. */
@@ -2711,10 +2763,12 @@
 
   /* Официальный подиум этапа — только для блока «Подиум гонки». Друзьям
      он не подставляется никогда: прогноз друга берётся из строки
-     paddock_predictions, а у демо-друзей — из своих троек выше. */
-  function padOfficialPodium() {
-    var race = currentRace();
-    var results = (race && race.results) || [];
+     paddock_predictions, а у демо-друзей — из своих троек выше.
+     С указанием этапа работает и сезонный зачёт: там нужен подиум каждого
+     раунда, а не только текущего. */
+  function padOfficialPodium(race) {
+    var target = race || currentRace();
+    var results = (target && target.results) || [];
     return results.slice()
       .sort(function (a, b) { return (a.position || 0) - (b.position || 0); })
       .map(function (entry) {
@@ -2749,21 +2803,29 @@
      отмечена просмотренной и выключен режим «Без спойлеров». Иначе бейдж
      выдавал бы результат, который ещё скрыт. */
   function podiumPointsVisible() {
-    var race = currentRace();
+    return padRacePointsVisible(currentRace());
+  }
+
+  /* То же правило для произвольного этапа — на нём построен сезонный зачёт:
+     очки этапа попадают в сумму только тогда, когда итоги этого этапа
+     пользователю уже открыты. */
+  function padRacePointsVisible(race) {
     if (!hasOfficialResults(race)) return false;
     if (!raceWatched(race)) return false;
     return state.status.mode !== 'recording';
   }
 
-  /* Аккуратный бейдж с очками: кубок, число и подпись. */
+  /* Аккуратный бейдж с очками: кубок, число и подпись. Подпись согласуется
+     с числом: «1 очко», «2 очка», «5 очков» — и уточняет, что это очки за
+     конкретный уикенд, а не за весь сезон. */
   function scoreBadge(score, extraClass) {
     if (!score) return '';
     return '' +
       '<span class="score-badge' + (extraClass ? ' ' + extraClass : '') + '"' +
-        ' title="За точное место — 5 очков, за пилота в топ-3 — 2 очка">' +
+        ' title="Очки в паддоке за этот уикенд: за точное место — 5, за пилота в топ-3 — 2">' +
         icon('trophy') +
         '<span class="score-badge__value">' + score.points + '</span>' +
-        '<span class="score-badge__label">очков в паддоке</span>' +
+        '<span class="score-badge__label">' + pointsWord(score.points) + ' за уикенд</span>' +
       '</span>';
   }
 
@@ -2918,6 +2980,8 @@
   }
 
   function renderFriends() {
+    renderStandings();
+
     el.friendsCount.textContent = state.friends.length;
 
     if (!state.friends.length) {
@@ -2940,6 +3004,170 @@
         if (state.newFriendId === createdId) state.newFriendId = null;
       }, 1400);
     }
+  }
+
+  /* ------------------------------------------------- зачёт за сезон */
+
+  /* Свои прогнозы за сезон. Локальное состояние — основной источник: там
+     лежат все правки пользователя. Облачные строки дополняют его теми
+     этапами, которых в локальном состоянии нет. */
+  function padOwnSeasonPredictions() {
+    var map = {};
+    var handle = PAD.username;
+    if (handle && PAD.season[handle]) {
+      Object.keys(PAD.season[handle]).forEach(function (raceId) {
+        map[raceId] = PAD.season[handle][raceId];
+      });
+    }
+    Object.keys(state.predictions || {}).forEach(function (raceId) {
+      var prediction = state.predictions[raceId];
+      if (!prediction || !prediction.p1) return;
+      map[raceId] = { p1: prediction.p1, p2: prediction.p2, p3: prediction.p3 };
+    });
+    return map;
+  }
+
+  /* Прогнозы друга за сезон: строки paddock_predictions по его @username.
+     У демо-друга таких строк нет — у него известна только тройка текущего
+     этапа, и она никогда не совпадает с официальным подиумом. */
+  function padFriendSeasonPredictions(friend) {
+    var handle = padHandle(friend.tg);
+    var map = {};
+    if (handle && PAD.season[handle]) {
+      Object.keys(PAD.season[handle]).forEach(function (raceId) {
+        map[raceId] = PAD.season[handle][raceId];
+      });
+    }
+    if (friend.mock && handle) {
+      var demo = PAD_DEMO_PREDICTIONS[handle];
+      if (demo && !map[currentRace().id]) {
+        var demoOrder = [demo.p1, demo.p2, demo.p3];
+        if (!padSameOrder(demoOrder, padOfficialPodium())) {
+          map[currentRace().id] = { p1: demo.p1, p2: demo.p2, p3: demo.p3 };
+        }
+      }
+    }
+    return map;
+  }
+
+  /* Сумма очков за сезон по сохранённым прогнозам. Учитываются только этапы,
+     чьи итоги пользователю уже открыты: пока гонка не отмечена
+     просмотренной, её очки не попадают в сумму — иначе зачёт раскрыл бы
+     результат закрытой гонки. */
+  function padSeasonPoints(predictions) {
+    var total = 0;
+    var rounds = 0;
+    Object.keys(predictions).forEach(function (raceId) {
+      var race = RACE_BY_ID[raceId];
+      if (!race || !padRacePointsVisible(race)) return;
+      var score = padPodiumPoints(predictions[raceId], padOfficialPodium(race));
+      if (!score) return;
+      total += score.points;
+      rounds += 1;
+    });
+    return { points: total, rounds: rounds };
+  }
+
+  /* Участники зачёта: пользователь и его друзья. Порядок — по убыванию
+     очков, при равенстве по имени. */
+  function padStandingsRows() {
+    var rows = [{
+      key: '__me__',
+      name: PAD.displayName || 'Вы',
+      handle: PAD.username,
+      isMe: true,
+      predictions: padOwnSeasonPredictions()
+    }];
+
+    state.friends.forEach(function (friend) {
+      rows.push({
+        key: friend.id,
+        name: friend.name,
+        handle: padHandle(friend.tg),
+        isMe: false,
+        predictions: padFriendSeasonPredictions(friend)
+      });
+    });
+
+    rows.forEach(function (row) {
+      row.score = padSeasonPoints(row.predictions);
+      row.hasPrediction = Object.keys(row.predictions).length > 0;
+    });
+
+    rows.sort(function (a, b) {
+      if (b.score.points !== a.score.points) return b.score.points - a.score.points;
+      return String(a.name).localeCompare(String(b.name), 'ru');
+    });
+    return rows;
+  }
+
+  /* Зачёт за сезон: компактный список участников паддока с суммой очков.
+     Текущий пользователь помечен, порядок — по убыванию очков. */
+  function renderStandings() {
+    if (!el.paddockStandings) return;
+
+    var rows = padStandingsRows();
+    var me = rows.filter(function (row) { return row.isMe; })[0] || null;
+    var hasData = rows.some(function (row) { return row.hasPrediction; });
+
+    if (!hasData) {
+      el.paddockStandings.hidden = true;
+      el.paddockStandings.innerHTML = '';
+      return;
+    }
+    el.paddockStandings.hidden = false;
+
+    /* Режим «Без спойлеров»: суммы скрыты целиком, даже своя. */
+    if (state.status.mode === 'recording') {
+      el.paddockStandings.innerHTML = '' +
+        '<div class="paddock-standings__head">' +
+          '<h3 class="paddock-standings__title">Зачёт за сезон</h3>' +
+        '</div>' +
+        '<p class="paddock-standings__note">Очки за сезон скрыты: включён режим «Без спойлеров».</p>';
+      return;
+    }
+
+    var items = rows.map(function (row, index) {
+      return '' +
+        '<li class="paddock-standing' + (row.isMe ? ' is-me' : '') + '">' +
+          '<span class="paddock-standing__rank">' + (index + 1) + '</span>' +
+          '<span class="paddock-standing__who">' +
+            '<span class="paddock-standing__name">' + esc(row.name) +
+              (row.isMe ? '<span class="paddock-standing__me">вы</span>' : '') +
+            '</span>' +
+            '<span class="paddock-standing__handle">' + esc(row.handle || 'ник не задан') + '</span>' +
+          '</span>' +
+          '<span class="paddock-standing__points">' +
+            '<span class="paddock-standing__value">' + row.score.points + '</span> ' + pointsWord(row.score.points) +
+          '</span>' +
+        '</li>';
+    }).join('');
+
+    /* Этапы с сохранённым прогнозом, чьи итоги ещё скрыты: их очки в сумму
+       не вошли, и об этом лучше сказать прямо. */
+    var hidden = 0;
+    if (me) {
+      Object.keys(me.predictions).forEach(function (raceId) {
+        var race = RACE_BY_ID[raceId];
+        if (!race || !hasOfficialResults(race)) return;
+        if (!raceWatched(race)) hidden += 1;
+      });
+    }
+
+    var rounds = me ? me.score.rounds : 0;
+    var hint = hidden
+      ? 'Очки за ' + hidden + ' ' + pluralRu(hidden, 'этап', 'этапа', 'этапов') +
+        ', которые вы ещё не отметили просмотренными, не показываются: иначе зачёт раскрыл бы итог гонки.'
+      : 'За точное место — 5 очков, за пилота в топ-3 — 2 очка. В зачёт идут только отмеченные просмотренными этапы.';
+
+    el.paddockStandings.innerHTML = '' +
+      '<div class="paddock-standings__head">' +
+        '<h3 class="paddock-standings__title">Зачёт за сезон</h3>' +
+        '<span class="paddock-standings__scope">учтено ' + rounds + ' ' +
+          pluralRu(rounds, 'этап', 'этапа', 'этапов') + '</span>' +
+      '</div>' +
+      '<ol class="paddock-standings__list">' + items + '</ol>' +
+      '<p class="paddock-standings__hint">' + esc(hint) + '</p>';
   }
 
   /* Плашка собственной идентификации в паддоке. */
@@ -3420,12 +3648,22 @@
       ? '<div class="saved-prediction__score">' + scoreBadge(score) + '</div>'
       : '';
 
+    /* Итог за сезон — отдельно от очков этого уикенда, чтобы было видно,
+       где счёт за этап, а где за весь сезон. В режиме «Без спойлеров»
+       сумма скрыта целиком. */
+    var season = state.status.mode === 'recording' ? null : padSeasonPoints(padOwnSeasonPredictions());
+    var seasonLine = season
+      ? '<p class="saved-prediction__season">За сезон набрано ' + season.points + ' ' +
+          pointsWord(season.points) + '.</p>'
+      : '';
+
     el.savedPrediction.innerHTML = '' +
       '<div class="saved-prediction__head">' +
         '<span class="tag tag--success">' + icon('check') + 'зафиксирован</span>' +
         '<time class="saved-prediction__time">' + esc(formatStamp(prediction.savedAt)) + '</time>' +
       '</div>' +
       scoreBlock +
+      seasonLine +
       '<div class="saved-podium">' + rows + '</div>' +
       actions;
   }
@@ -3500,6 +3738,7 @@
     state.predictions[state.raceId] = saved;
     state.predictionEditing = false;
     renderPrediction();
+    renderStandings();
     padPublishPrediction(values);
     toast('Прогноз зафиксирован. Удачи на старте!', 'success', { icon: 'trophy' });
   }
@@ -3525,6 +3764,7 @@
     state.predictionEditing = false;
     fillPredictionSelects(null);
     renderPrediction();
+    renderStandings();
     toast('Прогноз сброшен. Можно собрать новый.', 'info', { icon: 'refresh' });
   }
 
@@ -3643,6 +3883,7 @@
 
     el.friendsGrid = $('#friendsGrid');
     el.friendsCount = $('#friendsCount');
+    el.paddockStandings = $('#paddockStandings');
     el.friendForm = $('#friendForm');
     el.friendName = $('#friendName');
     el.friendTg = $('#friendTg');
